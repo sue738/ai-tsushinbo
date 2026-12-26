@@ -29,7 +29,7 @@ peak = max(daily) or 1
 stats = [(str(ex["max_parallel"]), "体", "同時に動いたAI（最大）"),
          (str(ex["longest_run"]), "回", "1回の依頼で動いた最大"),
          (f"{ex['night_share'] * 100:.0f}", "%", "夜10時〜朝5時の依頼")]
-FOOT = f"cc-tsushinbo の基準で Claude Code の記録を採点　{d['since'].replace('-', '.')} から"
+FOOT = f"Claude Code の記録を手元で採点　{d['since'].replace('-', '.')} から"
 FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif'
 
 
@@ -46,7 +46,7 @@ def text(x, y, s, size, fill, weight=400, anchor="start", extra=""):
 def card_a():
     bg, ink, sub, track, acc = "#0f1115", "#f5f5f2", "#9aa0aa", "#262a33", "#ffb224"
     o = [f'<rect width="1080" height="1080" fill="{bg}"/>',
-         text(72, 100, "AIの使い方 成績表", 34, sub, 600),
+         text(72, 104, "cc通信簿", 56, ink, 800),
          text(72, 390, d["grade"], 300, acc, 800),
          text(330, 300, str(d["total"]), 190, ink, 800, extra='letter-spacing="-6"'),
          text(622, 300, "/ 100点", 44, sub, 600),
@@ -76,7 +76,7 @@ def card_b():
     pt = lambda i, k: (cx + r * k * math.sin(2 * math.pi * i / n_axes), cy - r * k * math.cos(2 * math.pi * i / n_axes))
     poly = lambda ks: " ".join(f"{x:.1f},{y:.1f}" for x, y in (pt(i, k) for i, k in enumerate(ks)))
     o = [f'<rect width="1080" height="1080" fill="{bg}"/>',
-         text(540, 90, "私のAIの使い方タイプは", 32, sub, 600, "middle"),
+         text(540, 90, f'<tspan font-size="44" font-weight="800" fill="{ink}">cc通信簿</tspan><tspan dx="20">私のAIの使い方タイプは</tspan>', 32, sub, 600, "middle"),
          text(540, 188, TYPE, 96, ink, 800, "middle"),
          text(540, 244, LINE, 30, sub, 400, "middle")]
     for k in (.25, .5, .75, 1):
