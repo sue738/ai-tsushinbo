@@ -122,18 +122,20 @@ def role(found):
     return "・".join(names)
 
 
-records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
+records = [("出席日数", ex["active_days"], "日"), ("できた友だち", ex["agents"], "人"),
            ("係", role(ex["jobs"]), "")]
 w = 936 / len(records)
 o.append(box(72, ry, 936, 36, HEAD))
 for i, (label, value, unit) in enumerate(records):
     cx = 72 + w * i + w / 2
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
-    full = i == 0 and value >= DAYS  # 期間の毎日使った
-    o.append(text(cx - (50 if full else 0), ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
-    if full:
-        o.append(f'<g transform="rotate(-6 {cx + 66} {ry + 66})"><rect x="{cx + 14}" y="{ry + 46}" width="104" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
-                 + text(cx + 66, ry + 74, "皆勤賞", 25, RED, 700, "middle") + "</g>")
+    badge = "皆勤賞" if i == 0 and value >= DAYS else "100人達成" if i == 1 and value >= 100 else ""  # 期間の毎日使った / 友だち100人
+    shown = f"{value:,}" if isinstance(value, int) else value
+    o.append(text(cx - (62 if badge else 0), ry + 80, f'{shown}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
+    if badge:
+        bx = cx + 66
+        o.append(f'<g transform="rotate(-6 {bx} {ry + 66})"><rect x="{bx - 62}" y="{ry + 46}" width="124" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
+                 + text(bx, ry + 74, badge, 23, RED, 700, "middle") + "</g>")
     if i:
         o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
 
