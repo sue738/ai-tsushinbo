@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """turns.json と labels.json から report.html を作る。 使い方: python3 collect.py && python3 judge.py && python3 report.py"""
 import json
+import math
 import os
 import sys
 import statistics
@@ -109,6 +110,10 @@ def upto(value, full):
     return 100 * min(1, value / full)
 
 
+def logto(value, full):
+    return 100 * min(1, math.log1p(value) / math.log1p(full))
+
+
 def mean(values):
     return sum(values) / len(values)
 
@@ -150,7 +155,7 @@ def matched(pairs):
     return 1 - sum(w * m for w, m in pairs) / sum(w for w, _ in pairs)
 
 
-usage = round((upto(ex["active_days"], FULL_DAYS) + upto(len(turns), FULL_ASKS)) / 2)
+usage = round((upto(ex["active_days"], FULL_DAYS) + logto(len(turns), FULL_ASKS)) / 2)
 final = [axis("使いこみ", usage, f"{ex['active_days']}日使い、{len(turns):,}件を依頼した。", "いろいろな仕事で使ってみる。")]
 stats = {}
 if len(main_miss) >= MIN_MODEL:
@@ -158,14 +163,14 @@ if len(main_miss) >= MIN_MODEL:
     found = [[label, len(x), matched(x)] for label, x in sides]
     match = mean([m for _, _, m in found])
     stats.update(match=match, sides=found)
-    final.append(axis("モデル選び", round(upto(match, FULL_MATCH)),
+    final.append(axis("モデル選び", round(100 * match),
                       "合っていた割合は、" + "、".join(f"{label}{n}件で{m:.0%}" for label, n, m in found) + "。", "範囲が決まった作業は軽いAIに任せる。"))
 
 used = ex["skills_used"]
 parts = {"指示書": NOTE_BASE + NOTE_SHORT * ex["notes_short"] + NOTE_FRESH * ex["notes_fresh"] if ex["notes_count"] else 0,
-         "スキル": upto(used, FULL_SKILLS),
-         "フック": upto(ex["hooks"], FULL_HOOKS),
-         "外の道具": upto(ex["servers"], FULL_SERVERS)}
+         "スキル": logto(used, FULL_SKILLS),
+         "フック": logto(ex["hooks"], FULL_HOOKS),
+         "外の道具": logto(ex["servers"], FULL_SERVERS)}
 low = min(parts, key=parts.get)
 final.append(axis("しくみづくり", round(mean(list(parts.values()))),
                   f"使ったスキル{used}種類、フック{ex['hooks']}個、指示書{ex['notes_count']}本（いちばん長いもの{ex['notes_max']}行）、外の道具{ex['servers']}種類。"
@@ -178,7 +183,7 @@ clears = [mean([x.get("q", 0) >= 2 for x in r]) for r in map(judged, lab.get("fi
 if len(clears) >= MIN_FIRST:
     clear = mean(clears)
     stats.update(clear=clear, judged_first=len(clears))
-    final.append(axis("頼み方", round(upto(clear, FULL_CLEAR)),
+    final.append(axis("頼み方", round(100 * clear),
                       f"会話の最初の依頼{len(clears)}件のうち{clear:.0%}に、2つ以上の要素があった。", "何を、どうなったら完成かを書く。"))
 
 long_share = sum(t["calls"] >= LONG_CALLS for t in turns) / len(turns)

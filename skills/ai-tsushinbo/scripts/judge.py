@@ -124,7 +124,8 @@ def main():
     a, b = labels.get("a", {}), labels.get("b", {})
     both = [i for i in a if i in b]
     if picked and not both:
-        sys.exit(f"判定役の返事が読めませんでした。{"codex exec" if SOURCE == "codex" else "claude -p"} が使える状態か確かめてください。")
+        cli = "codex exec" if SOURCE == "codex" else "claude -p"
+        sys.exit(f"判定役の返事が読めませんでした。{cli} が使える状態か確かめてください。")
     if not picked:
         return
     print("母数", population, "抜き取り", len(asked), "両方が判定", len(both), "" if SOURCE == "codex" else f"判定の費用${spent:.2f}")
