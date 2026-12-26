@@ -2,21 +2,16 @@
 """score.json から、通信簿の形の共有画像 card.png を作る。"""
 import json
 import os
-import shutil
-import subprocess
 import sys
 
-import posts
+import guide
 from paths import DAYS, OUT
+from shot import CHROME, FONT, HEAD, INK, PAPER, RED, RULE, SUB, shoot
 
-CHROME = next((p for p in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-                           shutil.which("google-chrome"), shutil.which("chromium")) if p and os.path.exists(p)), None)
 d = json.load(open(os.path.join(OUT, "score.json")))
 ex = d["extra"]
 axes = d["axes"]
 
-PAPER, INK, SUB, RULE, HEAD, RED = "#fffdf6", "#23262b", "#6d6f73", "#4a5a50", "#e9f0e6", "#d5372b"
-FONT = '"YuKyokasho Yoko","YuKyokasho","Klee","UD Digi Kyokasho N-R","Klee One",serif'
 ABOUT = {"使いこみ": "たくさん、こつこつ使う", "モデル選び": "仕事に合うAIを選ぶ", "しくみづくり": "スキルや指示書を作って活かす",
          "頼み方": "何を、どこまでかをはっきり伝える", "任せ方": "まとまった仕事を任せる"}
 PRAISE = {"モデル選び": "AIの選び方", "しくみづくり": "仕組みの作り方", "頼み方": "頼み方", "任せ方": "任せ方"}
@@ -140,8 +135,8 @@ for i, (label, value, unit) in enumerate(records):
     if i:
         o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
 
-# 画像にできない環境でも、投稿文は先に書き出す
-print(posts.write(d, TYPE, role(ex["jobs"]), None if d["asks"] < FEW else weak))
+# 画像にできない環境でも、解説は先に書き出す
+print(guide.write(d, TYPE, role(ex["jobs"]), d["asks"] < FEW))
 
 html = (f'<!doctype html><meta charset="utf-8"><style>html,body{{margin:0;background:{PAPER}}}svg{{display:block;font-family:{FONT}}}</style>'
         f'<svg width="1080" height="1080" viewBox="0 0 1080 1080">{"".join(o)}</svg>')
@@ -150,14 +145,11 @@ open(src, "w").write(html)
 if not CHROME:
     print(src, "（Chrome が無いので画像にはしていません）", TYPE)
 else:
-    if os.path.exists(png):
-        os.remove(png)  # 前の回の画像を、今回のものと取り違えないようにする
-    r = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1080,1080", "--force-device-scale-factor=2",
-                        f"--screenshot={png}", "file://" + src], capture_output=True, timeout=60)
-    if r.returncode or not os.path.exists(png):
+    if not shoot(src, png, 1080, 1080):
         sys.exit(f"""画像にできませんでした（サンドボックスの中では Chrome が動きません）。
 サンドボックスの外で、次を実行してください:
   python3 "{os.path.abspath(__file__)}"
 通信簿はブラウザでも見られます: {src}
 代わりの画像は作らないでください。""")
     print(png, TYPE)
+    print(guide.render())
