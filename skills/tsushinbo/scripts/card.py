@@ -14,16 +14,18 @@ d = json.load(open(os.path.join(OUT, "score.json")))
 ex, axes = d["extra"], d["axes"]
 by = {a["title"]: a for a in axes}
 
-# タイプ名: 強いところを呼び名に、いちばん弱いところを形容にする
+# タイプ名: 強いところを呼び名に、これから伸びるところは持ち味として前半にする。けなす言葉は使わない
 weak = min(axes, key=lambda a: a["score"])["title"]
 strong = max(axes, key=lambda a: a["score"])["title"]
 NOUN = "現場監督" if by["任せ方"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
-    "任せ方": "指揮官", "確かめる力": "検品係", "モデル選び": "目利き", "会話の仕切り直し": "整理上手", "一発で通る": "狙撃手"}[strong]
-ADJ = {"会話の仕切り直し": "長話の", "モデル選び": "いつも全力の", "一発で通る": "言い直しがちな", "任せ方": "抱え込む", "確かめる力": "勢いまかせの"}[weak]
-LINE = f"強みは「{strong}」。伸びしろは「{weak}」。"
-if NOUN == "現場監督" and weak == "会話の仕切り直し":
-    LINE = "たくさん任せて、動かして確かめる。ただし会話が長い。"
+    "任せ方": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "会話の仕切り直し": "整理王", "一発で通る": "狙撃手"}[strong]
+ADJ = {"任せ方": "職人肌の", "モデル選び": "いつも本気の", "会話の仕切り直し": "とことん語る", "一発で通る": "こだわり派の", "確かめる力": "ノリのいい"}[weak]
 TYPE = ADJ + NOUN
+LINE = f"得意は「{strong}」。次に伸ばすなら「{weak}」。"
+if NOUN == "現場監督" and weak == "会話の仕切り直し":
+    LINE = "よく任せて、ちゃんと確かめる。話し込むのも持ち味。"
+if all(a["grade"] == "S" for a in axes):
+    TYPE, LINE = "伝説の現場監督", "全部の項目が最高評価。"
 daily = [v for _, v in ex["daily"]][-30:] or [0]
 peak = max(daily) or 1
 stats = [(str(ex["max_parallel"]), "体", "同時に動いたAI（最大）"),
@@ -50,7 +52,7 @@ def card_a():
          text(72, 390, d["grade"], 300, acc, 800),
          text(330, 300, str(d["total"]), 190, ink, 800, extra='letter-spacing="-6"'),
          text(622, 300, "/ 100点", 44, sub, 600),
-         text(330, 375, f"タイプ「{TYPE}」", 52, ink, 700),
+         text(330, 375, f"タイプ「{TYPE}」", min(52, 700 // (len(TYPE) + 5)), ink, 700),
          text(72, 452, LINE, 32, sub)]
     y = 520
     for a in axes:
