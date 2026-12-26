@@ -182,7 +182,9 @@ def main():
         t["tools"] = dict(t["tools"].most_common(6))
         t["answer"] = t["answer"][-300:]
     with open(os.path.join(OUT, "turns.json"), "w") as f:
-        json.dump({"since": SINCE[:10], "turns": turns, "total": total, "price": PRICE, "agents": agents, "work": work}, f, ensure_ascii=False)
+        json.dump({"since": SINCE[:10], "turns": turns, "total": total, "price": PRICE, "agents": agents, "work": work,
+                   "tiers": {"light": ["haiku"], "mid": ["sonnet"]}, "mid": "sonnet-5-6", "rewrite": 4,
+                   "words": {"top": "OpusとFable", "mid": "Sonnet", "light": "SonnetかHaiku"}}, f, ensure_ascii=False)
     human = [t for t in turns if not t["auto"]]
     print("ファイル", len(files), "応答", len(msgs), "依頼", len(human), "自動実行の依頼", len(turns) - len(human))
     print("費用$ 全部", round(sum(total.values())), "依頼の本体", round(sum(t["cost"] for t in human)), "子", round(sum(t["sub"] for t in human)))

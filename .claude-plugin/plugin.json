@@ -1,6 +1,7 @@
 {
-  "name": "cc-tsushinbo",
+  "name": "ai-tsushinbo",
   "version": "0.1.0",
-  "description": "Claude Code の使い方を手元の会話記録から採点し、共有用の画像を作る",
-  "license": "MIT"
+  "description": "Claude Code と Codex の使い方を手元の記録から採点し、通信簿の画像を作る",
+  "license": "MIT",
+  "author": { "name": "sue738" }
 }

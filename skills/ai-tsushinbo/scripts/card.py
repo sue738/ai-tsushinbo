@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""score.json から、通信簿の形の共有画像 card.png を作る。"""
+import json
+import os
+import shutil
+import subprocess
+
+from paths import OUT
+
+CHROME = next((p for p in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                           shutil.which("google-chrome"), shutil.which("chromium")) if p and os.path.exists(p)), None)
+d = json.load(open(os.path.join(OUT, "score.json")))
+ex = d["extra"]
+axes = d["axes"]
+
+PAPER, INK, SUB, RULE, HEAD, RED = "#fffdf6", "#23262b", "#6d6f73", "#4a5a50", "#e9f0e6", "#d5372b"
+FONT = '"YuKyokasho Yoko","YuKyokasho","Klee","UD Digi Kyokasho N-R","Klee One",serif'
+ABOUT = {"任せ方": "裏のAIに仕事を分ける", "モデル選び": "仕事に合うAIを選ぶ", "会話の仕切り直し": "区切りで新しい会話にする",
+         "一発で通る": "言い直しなしで伝える", "確かめる力": "直したら動かして確かめる"}
+PRAISE = {"任せ方": "仕事の分け方", "モデル選び": "AIの選び方", "会話の仕切り直し": "話の区切り方",
+          "一発で通る": "伝え方", "確かめる力": "確かめ方"}
+NEXT = {"任せ方": "次は、裏のAIにも仕事を分けてみましょう。", "モデル選び": "次は、軽い仕事を軽いAIに頼んでみましょう。",
+        "会話の仕切り直し": "次は、区切りで新しい会話を始めてみましょう。", "一発で通る": "次は、完成の形を先に伝えてみましょう。",
+        "確かめる力": "次は、動かして確かめるところまで頼みましょう。"}
+STAMP = {"S": ["たいへん", "よく", "できました"], "A": ["よく", "できました"], "B": ["がんばり", "ました"], "C": ["これから", "たのしみ"]}
+
+# 強いところを呼び名に、これから伸びるところは持ち味として前半にする。けなす言葉は使わない
+by = {a["title"]: a for a in axes}
+order = sorted(axes, key=lambda a: -a["score"])
+strong, weak = order[0]["title"], min(axes, key=lambda a: a["score"])["title"]
+NOUN = "現場監督" if by["任せ方"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
+    "任せ方": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "会話の仕切り直し": "整理王", "一発で通る": "狙撃手"}[strong]
+ADJ = {"任せ方": "職人肌の", "モデル選び": "いつも本気の", "会話の仕切り直し": "とことん語る", "一発で通る": "こだわり派の", "確かめる力": "ノリのいい"}[weak]
+TYPE = ADJ + NOUN
+FEW = 30  # 依頼がこれより少ないと点は参考
+good = [a["title"] for a in order[:2] if a["score"] >= 70]
+comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT[weak]]
+if all(a["grade"] == "S" for a in axes):
+    TYPE, comment = "伝説の現場監督", ["どの項目もたいへんよくできています。", "この調子で続けましょう。"]
+stamp = STAMP[d["grade"]]
+if d["asks"] < FEW:  # 少ない記録では満点も出やすいので、参考と書く
+    TYPE, stamp = "これからが楽しみな新入生", ["記録は", "これから"]
+    comment = [f"まだ依頼が{d['asks']}件なので、点は参考です。", "使っていくと、あなたのタイプが見えてきます。"]
+
+
+def text(x, y, s, size, fill=INK, weight=500, anchor="start"):
+    return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}">{s}</text>'
+
+
+def box(x, y, w, h, fill="none", sw=2, stroke=RULE):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>'
+
+
+def line(x1, y1, x2, y2, sw=1.5):
+    return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{RULE}" stroke-width="{sw}"/>'
+
+
+def maru(x, y, r=21):
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="{RED}" stroke-width="5"/>'
+
+
+y0, month, day = d["since"].split("-")
+o = [f'<rect width="1080" height="1080" fill="{PAPER}"/>', box(26, 26, 1028, 1028, sw=5), box(40, 40, 1000, 1000, sw=1.5),
+     text(72, 138, "AI通信簿", 84, weight=700),
+     text(462, 100, f"{d['tool']} の使い方", 30), text(462, 144, f"{y0}年{int(month)}月{int(day)}日からの記録", 26, SUB)]
+
+# はんこ
+o.append(f'<g transform="rotate(-9 930 118)"><circle cx="930" cy="118" r="70" fill="none" stroke="{RED}" stroke-width="5"/>'
+         f'<circle cx="930" cy="118" r="61" fill="none" stroke="{RED}" stroke-width="1.5"/>')
+words = stamp
+for i, w in enumerate(words):
+    o.append(text(930, 118 + 9 + (i - (len(words) - 1) / 2) * 28, w, 23, RED, 700, "middle"))
+o.append("</g>")
+
+# 学習の記録
+top, hh = 202, 52
+rh = 370 // len(axes)  # 項目が3つ（判定役なし）でも表の高さは同じ
+mid = (rh - 74) // 2
+cols = [72, 500, 636, 760, 884, 1008]
+n = len(axes)
+bottom = top + hh + rh * n
+o.append(box(72, top, 936, hh, HEAD, 0))
+for x, label in zip([286, 568, 698, 822, 946], ["がんばったこと", "点", "よくできる", "できる", "もう少し"]):
+    o.append(text(x, top + 35, label, 24, weight=700, anchor="middle"))
+for i, a in enumerate(axes):
+    y = top + hh + rh * i
+    o.append(text(96, y + mid + 36, a["title"], 30, weight=700))
+    o.append(text(96, y + mid + 61, ABOUT[a["title"]], 19, SUB))
+    o.append(text(568, y + mid + 48, str(a["score"]), 36, weight=700, anchor="middle"))
+    col = 2 if a["score"] >= 70 else 3 if a["score"] >= 50 else 4
+    o.append(maru((cols[col] + cols[col + 1]) / 2, y + rh / 2))
+    o.append(line(72, y, 1008, y))
+o += [line(x, top, x, bottom) for x in cols[1:-1]]
+
+# 総合
+o += [box(72, bottom, 936, 84, HEAD, 0), line(72, bottom, 1008, bottom, 3), line(500, bottom, 500, bottom + 84),
+      text(286, bottom + 54, "総合", 32, weight=700, anchor="middle"),
+      text(640, bottom + 60, f'{d["total"]}<tspan font-size="24" dx="6">点</tspan>', 52, weight=700, anchor="middle"),
+      text(870, bottom + 62, d["grade"], 60, RED, 700, "middle"),
+      box(72, top, 936, bottom + 84 - top, sw=3)]
+
+# 所見
+sy = bottom + 110
+o += [box(72, sy, 936, 164, sw=3), box(72, sy, 96, 164, HEAD), text(120, sy + 72, "所", 32, weight=700, anchor="middle"),
+      text(120, sy + 116, "見", 32, weight=700, anchor="middle"),
+      text(196, sy + 54, f'タイプ<tspan font-size="38" font-weight="700" dx="16">{TYPE}</tspan>', 24),
+      text(196, sy + 104, comment[0], 28), text(196, sy + 144, comment[1], 28)]
+
+# 活動の記録
+ry = sy + 186
+o.append(box(72, ry, 936, 96, sw=3))
+records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
+           ("いちばん長い作業", ex["longest_run"], "回"), ("夜ふかし", round(ex["night_share"] * 100), "%")]
+o.append(box(72, ry, 936, 36, HEAD))
+for i, (label, value, unit) in enumerate(records):
+    cx = 72 + 234 * i + 117
+    o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
+    o.append(text(cx, ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38, weight=700, anchor="middle"))
+    if i:
+        o.append(line(72 + 234 * i, ry, 72 + 234 * i, ry + 96))
+
+html = (f'<!doctype html><meta charset="utf-8"><style>html,body{{margin:0;background:{PAPER}}}svg{{display:block;font-family:{FONT}}}</style>'
+        f'<svg width="1080" height="1080" viewBox="0 0 1080 1080">{"".join(o)}</svg>')
+src, png = os.path.join(OUT, "card.html"), os.path.join(OUT, "card.png")
+open(src, "w").write(html)
+if not CHROME:
+    print(src, "（Chrome が無いので画像にはしていません）", TYPE)
+else:
+    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1080,1080", "--force-device-scale-factor=2",
+                    f"--screenshot={png}", "file://" + src], check=True, capture_output=True, timeout=60)
+    print(png, TYPE)

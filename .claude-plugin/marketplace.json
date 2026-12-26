@@ -1,7 +1,8 @@
 {
-  "name": "cc-tsushinbo",
-  "owner": { "name": "cc-tsushinbo" },
+  "name": "ai-tsushinbo",
+  "description": "AI通信簿",
+  "owner": { "name": "sue738" },
   "plugins": [
-    { "name": "cc-tsushinbo", "source": "./", "description": "Claude Code の使い方の通信簿" }
+    { "name": "ai-tsushinbo", "source": "./", "description": "Claude Code と Codex の使い方の通信簿" }
   ]
 }

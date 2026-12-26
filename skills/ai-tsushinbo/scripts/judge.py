@@ -7,11 +7,13 @@ import random
 import re
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from paths import OUT
+from paths import OUT, SOURCE
 
-JUDGES = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6"}
+JUDGES = {"claude": {"a": "claude-opus-5-6", "b": "claude-sonnet-5-6"},
+          "codex": {"a": "gpt-6.2-astra", "b": "gpt-6.2-sol"}}[SOURCE]
 PER_BAND, BATCH = 80, 30
 SYSTEM = """あなたはAIの使い方の監査役。依頼ごとに、どの重さのモデルで十分だったかを判定する。
 t: "light"（小型で十分: 事実を1つ引く、開く・実行するだけ、言い換え、短い定型の作業、相づちや承認）
@@ -55,29 +57,44 @@ def judge(job):
         f"## 番号 {t['i']}\n直前の依頼: {t['prev'][:120]}\n依頼: {t['prompt'][:300]}\n"
         f"したこと: 道具 {t['tools']} / 書き換えたファイル {t['files']} / 出力トークン {t['p']['out']}\n締め: {t['answer']}"
         for t in batch)
-    cmd = ["claude", "-p", "--model", JUDGES[name], "--effort", "high", "--tools", "", "--system-prompt", SYSTEM,
-           "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
+    ask = ask_codex if SOURCE == "codex" else ask_claude
     for _ in range(2):
-        out = subprocess.run(cmd, input=body, cwd=OUT, capture_output=True, text=True, timeout=300).stdout
-        labels, spent = [], 0
-        for line in out.splitlines():
-            try:
-                o = json.loads(line)
-            except ValueError:
-                continue
-            if o.get("type") == "assistant" and not labels:
-                text = "".join(b["text"] for b in o["message"]["content"] if b["type"] == "text")
-                found = re.search(r"\[.*\]", text, re.S)
-                if found:
-                    try:
-                        labels = json.loads(found.group(0))
-                    except ValueError:
-                        labels = []
-            if o.get("type") == "result":
-                spent = o.get("total_cost_usd", 0)
+        text, spent = ask(JUDGES[name], body)
+        found = re.search(r"\[.*\]", text, re.S)
+        try:
+            labels = json.loads(found.group(0)) if found else []
+        except ValueError:
+            labels = []
         if len(labels) >= len(batch) * .9:
-            return name, labels, spent
+            break
     return name, labels, spent
+
+
+def ask_claude(model, body):
+    cmd = ["claude", "-p", "--model", model, "--effort", "high", "--tools", "", "--system-prompt", SYSTEM,
+           "--strict-mcp-config", "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
+    out = subprocess.run(cmd, input=body, cwd=OUT, capture_output=True, text=True, timeout=300).stdout
+    text, spent = "", 0
+    for line in out.splitlines():
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if o.get("type") == "assistant" and not text:
+            text = "".join(b["text"] for b in o["message"]["content"] if b["type"] == "text")
+        if o.get("type") == "result":
+            spent = o.get("total_cost_usd", 0)
+    return text, spent
+
+
+def ask_codex(model, body):
+    # 記録を残さず、手元の設定を読まず、読み取りだけで1回返事をもらう
+    with tempfile.TemporaryDirectory() as tmp:
+        last = os.path.join(tmp, "last.txt")
+        cmd = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+               "-s", "read-only", "-m", model, "-c", "model_reasoning_effort=medium", "-o", last, "-"]
+        subprocess.run(cmd, input=SYSTEM + "\n\n# 依頼の一覧\n" + body, cwd=tmp, capture_output=True, text=True, timeout=600)
+        return (open(last).read() if os.path.exists(last) else ""), 0
 
 
 def main():
@@ -92,13 +109,15 @@ def main():
                 labels[name][r["i"]] = r
     json.dump({"picked": picked, "population": population, "labels": labels, "spent": spent},
               open(os.path.join(OUT, "labels_agents.json" if agents else "labels.json"), "w"), ensure_ascii=False)
-    a, b = labels.get("opus", {}), labels.get("sonnet", {})
+    a, b = labels.get("a", {}), labels.get("b", {})
     both = [i for i in a if i in b]
     if picked and not both:
-        sys.exit("判定役の返事が読めませんでした。claude -p が使える状態か確かめてください。")
+        sys.exit(f"判定役の返事が読めませんでした。{"codex exec" if SOURCE == "codex" else "claude -p"} が使える状態か確かめてください。")
     if not picked:
         return
-    print("母数", population, "抜き取り", len(picked), "両方が判定", len(both), "判定の費用$", round(spent, 2))
+    print("母数", population, "抜き取り", len(picked), "両方が判定", len(both), "" if SOURCE == "codex" else f"判定の費用${spent:.2f}")
+    if not both:
+        return
     print("一致した割合 重さ", round(sum(a[i]["t"] == b[i]["t"] for i in both) / len(both), 2),
           "別の話", round(sum(a[i]["n"] == b[i]["n"] for i in both) / len(both), 2),
           "言い直し", round(sum(a[i]["r"] == b[i]["r"] for i in both) / len(both), 2))

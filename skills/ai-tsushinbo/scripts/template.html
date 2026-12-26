@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI活用度</title>
+<title>AI通信簿</title>
 <style>
 :root{--surface:#fff;--page:#f7f7f5;--ink:#191919;--sub:#666;--grid:#e8e8e5;--need:#257de0;--over:#f47230}
 @media (prefers-color-scheme:dark){:root{--surface:#191919;--page:#101010;--ink:#efefef;--sub:#9c9c9c;--grid:#2e2e2e;--need:#338ced;--over:#e76624}}
@@ -74,7 +74,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const usd = v => '$' + (v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString());
 
-$('#span').textContent = `AI活用度　${D.since} からの30日・依頼 ${D.turns.toLocaleString()}件・費用 ${usd(D.spend)}`;
+$('#span').textContent = `AI通信簿　${D.since} からの30日・依頼 ${D.turns.toLocaleString()}件・費用 ${usd(D.spend)}`;
 $('#hero').innerHTML = `<div class="grade">${D.grade}</div>
   <div><div class="points">${D.total}<small> / 100点</small></div>
     <div class="scale">${['S 85〜', 'A 70〜', 'B 50〜', 'C 〜49'].map(t => `<span class="${t[0] === D.grade ? 'on' : ''}">${t}</span>`).join('')}</div>

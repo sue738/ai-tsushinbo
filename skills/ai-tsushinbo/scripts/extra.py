@@ -109,18 +109,23 @@ def main():
         if sub:
             for m in {e[1][:16] for e in ev}:
                 busy[m] += 1
+    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()))
+
+
+def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens):
+    """数えたものをまとめて extra.json に書く（Codex 版も同じ形で使う）。"""
     top = max(busy.values(), default=0)
     streak = best = 0
     prev = None
     for d in sorted(days):
         streak = streak + 1 if prev and (d - prev).days == 1 else 1
         best, prev = max(best, streak), d
-    ctx = sorted(peak.values())
+    ctx = sorted(peaks)
     result = {"edited_turns": edited, "checked_turns": checked, "sessions": len(ctx), "heavy_sessions": sum(c >= 150_000 for c in ctx),
               "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
               "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
               "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
-              "longest_run": longest, "out_tokens": sum(out_tok.values()), "daily": sorted(daily.items())}
+              "longest_run": longest, "out_tokens": out_tokens, "daily": sorted(daily.items())}
     with open(os.path.join(OUT, "extra.json"), "w") as f:
         json.dump(result, f)
     print(result)
