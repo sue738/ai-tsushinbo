@@ -16,7 +16,7 @@ axes = d["axes"]
 
 PAPER, INK, SUB, RULE, HEAD, RED = "#fffdf6", "#23262b", "#6d6f73", "#4a5a50", "#e9f0e6", "#d5372b"
 FONT = '"YuKyokasho Yoko","YuKyokasho","Klee","UD Digi Kyokasho N-R","Klee One",serif'
-ABOUT = {"任せ方": "裏のAIに仕事を分ける", "モデル選び": "仕事に合うAIを選ぶ", "会話の仕切り直し": "区切りで新しい会話にする",
+ABOUT = {"使いこみ": "たくさん、こつこつ使う", "任せ方": "裏のAIに仕事を分ける", "モデル選び": "仕事に合うAIを選ぶ", "会話の仕切り直し": "区切りで新しい会話にする",
          "一発で通る": "言い直しなしで伝える", "確かめる力": "直したら動かして確かめる"}
 PRAISE = {"任せ方": "仕事の分け方", "モデル選び": "AIの選び方", "会話の仕切り直し": "話の区切り方",
           "一発で通る": "伝え方", "確かめる力": "確かめ方"}
@@ -27,8 +27,9 @@ STAMP = {"S": ["たいへん", "よく", "できました"], "A": ["よく", "�
 
 # 強いところを呼び名に、これから伸びるところは持ち味として前半にする。けなす言葉は使わない
 by = {a["title"]: a for a in axes}
-order = sorted(axes, key=lambda a: -a["score"])
-strong, weak = order[0]["title"], min(axes, key=lambda a: a["score"])["title"]
+skills = [a for a in axes if a["title"] != "使いこみ"]  # タイプ名と所見は、使い方の項目で決める
+order = sorted(skills, key=lambda a: -a["score"])
+strong, weak = order[0]["title"], order[-1]["title"]
 NOUN = "現場監督" if by["任せ方"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
     "任せ方": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "会話の仕切り直し": "整理王", "一発で通る": "狙撃手"}[strong]
 ADJ = {"任せ方": "職人肌の", "モデル選び": "いつも本気の", "会話の仕切り直し": "とことん語る", "一発で通る": "こだわり派の", "確かめる力": "ノリのいい"}[weak]
@@ -36,6 +37,8 @@ TYPE = ADJ + NOUN
 FEW = 30  # 依頼がこれより少ないと点は参考
 good = [a["title"] for a in order[:2] if a["score"] >= 70]
 comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT[weak]]
+if d["total"] < round(sum(a["score"] for a in axes) / len(axes)):  # 使いこみが少なくて総合点を抑えたとき
+    comment[1] = "もっと使うと、点が伸びていきます。"
 if all(a["grade"] == "S" for a in axes):
     TYPE, comment = "伝説の現場監督", ["どの項目もたいへんよくできています。", "この調子で続けましょう。"]
 stamp = STAMP[d["grade"]]
@@ -75,7 +78,7 @@ o.append("</g>")
 
 # 学習の記録
 top, hh = 202, 52
-rh = 370 // len(axes)  # 項目が3つ（判定役なし）でも表の高さは同じ
+rh = 396 // len(axes)  # 項目の数が変わっても表の高さは同じ
 mid = (rh - 74) // 2
 cols = [72, 500, 636, 760, 884, 1008]
 n = len(axes)
@@ -101,14 +104,14 @@ o += [box(72, bottom, 936, 84, HEAD, 0), line(72, bottom, 1008, bottom, 3), line
       box(72, top, 936, bottom + 84 - top, sw=3)]
 
 # 所見
-sy = bottom + 110
-o += [box(72, sy, 936, 164, sw=3), box(72, sy, 96, 164, HEAD), text(120, sy + 72, "所", 32, weight=700, anchor="middle"),
-      text(120, sy + 116, "見", 32, weight=700, anchor="middle"),
-      text(196, sy + 54, f'タイプ<tspan font-size="38" font-weight="700" dx="16">{TYPE}</tspan>', 24),
-      text(196, sy + 104, comment[0], 28), text(196, sy + 144, comment[1], 28)]
+sy = bottom + 100
+o += [box(72, sy, 936, 154, sw=3), box(72, sy, 96, 154, HEAD), text(120, sy + 68, "所", 32, weight=700, anchor="middle"),
+      text(120, sy + 110, "見", 32, weight=700, anchor="middle"),
+      text(196, sy + 50, f'タイプ<tspan font-size="38" font-weight="700" dx="16">{TYPE}</tspan>', 24),
+      text(196, sy + 96, comment[0], 28), text(196, sy + 136, comment[1], 28)]
 
 # 活動の記録
-ry = sy + 186
+ry = sy + 170
 o.append(box(72, ry, 936, 96, sw=3))
 records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
            ("いちばん長い作業", ex["longest_run"], "回"), ("夜ふかし", round(ex["night_share"] * 100), "%")]

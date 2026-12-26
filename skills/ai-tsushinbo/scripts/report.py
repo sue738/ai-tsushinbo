@@ -148,7 +148,14 @@ if rate is not None:
              "fact": f"コードを直した{ex['edited_turns']}回のうち{ex['checked_turns']}回、直した後に動かして確かめた。",
              "rule": f"確かめた割合 {rate:.0%}（20%で0点、90%で100点）",
              "todo": "直したら、テストか画面で確かめてから完了にする。"})
-total = round(sum(a["score"] for a in axes) / len(axes))
+# 使いこみ: 使った日と依頼の数。満点の線は仮置き。少ししか使っていないうちは総合点が上がらないようにする
+FULL_DAYS, FULL_ASKS, HEADROOM = 20, 300, 30
+usage = round(50 * (min(1, ex["active_days"] / FULL_DAYS) + min(1, len(turns) / FULL_ASKS)))
+axes.insert(0, {"title": "使いこみ", "score": usage, "grade": next(g for line, g in GRADES if usage >= line),
+                "fact": f"{ex['active_days']}日使い、{len(turns):,}件を依頼した。",
+                "rule": f"使った日 {FULL_DAYS}日と依頼 {FULL_ASKS}件で100点（半分ずつ）。総合点は、この点+{HEADROOM}点まで。",
+                "todo": "いろいろな仕事で使ってみる。"})
+total = min(round(sum(a["score"] for a in axes) / len(axes)), usage + HEADROOM)
 grade = next(g for line, g in GRADES if total >= line)
 nxt = next(((line, g) for line, g in reversed(GRADES) if line > total), None)
 
