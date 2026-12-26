@@ -197,6 +197,7 @@ final.append(axis("任せ方", round((upto(long_share, .3) + upto(back, .4)) / 2
                   f"長い作業の割合（30%で100点）と裏のAIの割合（40%で100点）の平均。", "調べ物と直しを、まとめて任せる。"))
 axes = final
 keys = sum(bool(t.get("key")) for t in turns)
+stats = {"long": long_share, "back": back, **({"clear": clear} if fresh_asks else {})}  # 投稿文で使う
 scored = [a["score"] for a in axes]
 total = min(round(sum(scored) / len(scored)), usage + HEADROOM)
 grade = next(g for line, g in GRADES if total >= line)
@@ -216,7 +217,7 @@ if keys:
 with open(os.path.join(OUT, "report.html"), "w", encoding="utf-8") as f:
     f.write(html.replace("/*DATA*/null", json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
 with open(os.path.join(OUT, "score.json"), "w") as f:
-    json.dump({"tool": TOOL, "keys": keys, "asks": len(turns), "total": total, "grade": grade, "since": data["since"], "extra": ex,
+    json.dump({"tool": TOOL, "stats": stats, "keys": keys, "asks": len(turns), "total": total, "grade": grade, "since": data["since"], "extra": ex,
                "axes": [{k: a[k] for k in ("title", "score", "grade", "low") if k in a} for a in
                         [next((a for a in axes if a["title"] == t), {"title": t, "score": None, "grade": "-"}) for t in FIVE]]}, f, ensure_ascii=False)
 print("総合", grade, total, [(a["title"], a["grade"], a["score"], a["rule"]) for a in axes])

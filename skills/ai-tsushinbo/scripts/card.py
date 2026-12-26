@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 
+import posts
 from paths import DAYS, OUT
 
 CHROME = next((p for p in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -138,6 +139,9 @@ for i, (label, value, unit) in enumerate(records):
                  + text(bx, ry + 74, badge, 21, RED, 700, "middle") + "</g>")
     if i:
         o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
+
+# 画像にできない環境でも、投稿文は先に書き出す
+print(posts.write(d, TYPE, role(ex["jobs"]), None if d["asks"] < FEW else weak))
 
 html = (f'<!doctype html><meta charset="utf-8"><style>html,body{{margin:0;background:{PAPER}}}svg{{display:block;font-family:{FONT}}}</style>'
         f'<svg width="1080" height="1080" viewBox="0 0 1080 1080">{"".join(o)}</svg>')
