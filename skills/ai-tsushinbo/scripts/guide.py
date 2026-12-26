@@ -36,7 +36,8 @@ def sections(d, kind, duty, few):
         comment = none
     else:
         found = "、".join(f"{label}{n}件では{m:.0%}" for label, n, m in stats["sides"])
-        praise = "よく選べています。" if good["モデル選び"] else "軽い仕事は軽いAIにも任せてみましょう。"
+        low = "と".join(label for label, _, m in stats["sides"] if m < .7)  # 片方が低ければ、そこを指す
+        praise = f"{low}は、軽い仕事を軽いAIにも任せてみましょう。" if low else "よく選べています。"
         comment = f"仕事に合うAIを使っていたのは、{found}でした。{praise}"
     item("モデル選び", comment,
          f"調べ物や決まった直しは軽いAI（{LIGHT}）で足ります。設計や原因の分からない不具合は、強いAIが頼りになります。切り替えは /model です。")
