@@ -106,6 +106,18 @@ def looked(e, names):
     return name == "ImageView" or bool(re.search(r"screenshot|snapshot", name + cmd, re.I))
 
 
+def setup():
+    """指示書とフックがあるか。中身は読み出さず、有無だけ見る。"""
+    notes = any(os.path.exists(p) for p in (os.path.join(CODEX, "AGENTS.md"), os.path.expanduser("~/AGENTS.md")))
+    hooks = os.path.exists(os.path.join(CODEX, "hooks.json"))
+    try:
+        with open(os.path.join(CODEX, "config.toml")) as f:
+            hooks = hooks or any(line.startswith(("[hooks", "[[hooks")) for line in f)
+    except OSError:
+        pass
+    return {"instructions": notes, "hooks": hooks}
+
+
 def main():
     files = glob.glob(CODEX + "/sessions/**/*.jsonl", recursive=True) + glob.glob(CODEX + "/archived_sessions/*.jsonl")
     files = [p for p in files if os.path.getmtime(p) > time.time() - DAYS * 86400]
@@ -121,6 +133,14 @@ def main():
     edited = checked = spawned = longest = asks = out_tokens = 0
     peaks, days, hours, daily, busy, unknown = [], set(), collections.Counter(), collections.Counter(), collections.Counter(), set()
     mains = collections.defaultdict(list)
+    skills, servers = set(), set()
+    for s in sessions.values():
+        for e in s["events"]:
+            if e[0] == "t":
+                if e[3] == "Bash":
+                    skills.update(re.findall(r"skills/([\w.-]+)/SKILL\.md", e[5]))
+                elif "." in e[3]:
+                    servers.add(e[3].split(".")[0])
     for sid, s in sessions.items():
         s["events"].sort(key=lambda e: e[1])
         use = [e for e in s["events"] if e[0] == "a"]
@@ -221,7 +241,7 @@ def main():
     print("ファイル", len(files), "依頼", sum(not t["auto"] for t in turns), "自動実行の依頼", sum(t["auto"] for t in turns), "裏のAI", len(agents))
     if unknown:
         print("料金表にないモデル（費用0で計算）:", ", ".join(sorted(m or "不明" for m in unknown)))
-    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens)
+    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, len(skills), len(servers), setup())
 
 
 if __name__ == "__main__":

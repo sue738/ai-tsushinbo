@@ -148,13 +148,40 @@ if rate is not None:
              "fact": f"コードを直した{ex['edited_turns']}回のうち{ex['checked_turns']}回、直した後に動かして確かめた。",
              "rule": f"確かめた割合 {rate:.0%}（20%で0点、90%で100点）",
              "todo": "直したら、テストか画面で確かめてから完了にする。"})
-# 使いこみ: 使った日と依頼の数。満点の線は仮置き。少ししか使っていないうちは総合点が上がらないようにする
+# 5つの項目にまとめる: どれだけ使う・何を選ぶ・何をそろえる・どう頼む・どう確かめる
+def grade_of(score):
+    return next(g for line, g in GRADES if score >= line)
+
+
+def axis(title, score, fact, rule, todo, **more):
+    return dict(title=title, score=score, grade=grade_of(score), fact=fact, rule=rule, todo=todo, **more)
+
+
+FIVE = ("使いこみ", "モデル選び", "道具づかい", "頼み方", "確かめる力")
+part = {a["title"]: a for a in axes}
+# 使いこみ: 満点の線は仮置き
 FULL_DAYS, FULL_ASKS, HEADROOM = 20, 300, 30
 usage = round(50 * (min(1, ex["active_days"] / FULL_DAYS) + min(1, len(turns) / FULL_ASKS)))
-axes.insert(0, {"title": "使いこみ", "score": usage, "grade": next(g for line, g in GRADES if usage >= line),
-                "fact": f"{ex['active_days']}日使い、{len(turns):,}件を依頼した。",
-                "rule": f"使った日 {FULL_DAYS}日と依頼 {FULL_ASKS}件で100点（半分ずつ）。総合点は、この点+{HEADROOM}点まで。",
-                "todo": "いろいろな仕事で使ってみる。"})
+# 道具づかい: 裏のAI、スキル、外の道具、指示書とフックの4つを同じ重さで見る。線は仮置き
+FULL_SKILLS, FULL_SERVERS = 5, 3
+tools = [part["任せ方"]["score"], round(100 * min(1, ex["skills"] / FULL_SKILLS)), round(100 * min(1, ex["servers"] / FULL_SERVERS)),
+         50 * ex["instructions"] + 50 * ex["hooks"]]
+# 頼み方: 言い直しの少なさと、会話の仕切り直し
+ask = [part[k] for k in ("一発で通る", "会話の仕切り直し") if k in part]
+final = [axis("使いこみ", usage, f"{ex['active_days']}日使い、{len(turns):,}件を依頼した。",
+              f"使った日 {FULL_DAYS}日と依頼 {FULL_ASKS}件で100点（半分ずつ）。総合点は、この点+{HEADROOM}点まで。", "いろいろな仕事で使ってみる。")]
+if "モデル選び" in part:
+    final.append(part["モデル選び"])
+final.append(axis("道具づかい", round(sum(tools) / len(tools)),
+                  f"{part['任せ方']['fact']} スキル{ex['skills']}種類、外の道具{ex['servers']}種類を使った。指示書は{'あり' if ex['instructions'] else 'なし'}、フックは{'あり' if ex['hooks'] else 'なし'}。",
+                  f"裏のAI {tools[0]}点・スキル {tools[1]}点（{FULL_SKILLS}種類で満点）・外の道具 {tools[2]}点（{FULL_SERVERS}種類で満点）・指示書とフック {tools[3]}点の平均。",
+                  "よくやる作業は、指示書やスキルにしておく。"))
+final.append(axis("頼み方", round(sum(a["score"] for a in ask) / len(ask)), " ".join(a["fact"] for a in ask),
+                  "・".join(f"{a['title']} {a['score']}点" for a in ask) + " の平均。", min(ask, key=lambda a: a["score"])["todo"],
+                  low=min(ask, key=lambda a: a["score"])["title"]))
+if "確かめる力" in part:
+    final.append(part["確かめる力"])
+axes = final
 total = min(round(sum(a["score"] for a in axes) / len(axes)), usage + HEADROOM)
 grade = next(g for line, g in GRADES if total >= line)
 nxt = next(((line, g) for line, g in reversed(GRADES) if line > total), None)
@@ -172,5 +199,6 @@ with open(os.path.join(OUT, "report.html"), "w", encoding="utf-8") as f:
     f.write(html.replace("/*DATA*/null", json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
 with open(os.path.join(OUT, "score.json"), "w") as f:
     json.dump({"tool": TOOL, "asks": len(turns), "total": total, "grade": grade, "since": data["since"], "extra": ex,
-               "axes": [{"title": a["title"], "score": a["score"], "grade": a["grade"]} for a in axes]}, f, ensure_ascii=False)
+               "axes": [{k: a[k] for k in ("title", "score", "grade", "low") if k in a} for a in
+                        [next((a for a in axes if a["title"] == t), {"title": t, "score": None, "grade": "-"}) for t in FIVE]]}, f, ensure_ascii=False)
 print("総合", grade, total, [(a["title"], a["grade"], a["score"], a["rule"]) for a in axes])

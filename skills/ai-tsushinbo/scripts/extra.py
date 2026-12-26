@@ -9,7 +9,7 @@ import re
 import time
 from multiprocessing import Pool
 
-from paths import DAYS, OUT, ROOT
+from paths import CLAUDE, DAYS, OUT, ROOT
 
 NOW = dt.datetime.now(dt.timezone.utc)
 SINCE = (NOW - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -39,7 +39,7 @@ def read(path):
                     for b in c if isinstance(c, list) else []:
                         if b.get("type") == "tool_use":
                             i = b.get("input") or {}
-                            out.append(("t", ts, b.get("id"), b["name"], str(i.get("file_path") or ""), str(i.get("command") or "")[:2000]))
+                            out.append(("t", ts, b.get("id"), b["name"], str(i.get("file_path") or ""), str(i.get("command") or i.get("skill") or "")[:2000]))
                     u = m.get("usage")
                     if u and m.get("model") != "<synthetic>":
                         ctx = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
@@ -63,6 +63,7 @@ def main():
     days, hours = set(), collections.Counter()
     daily = collections.Counter()
     busy, longest = collections.Counter(), 0
+    skills, servers = set(), set()
     for path, ev in sorted(parsed):
         sub = "/subagents/" in path
         turn = []
@@ -99,6 +100,10 @@ def main():
             elif e[0] == "t":
                 if not sub:
                     turn.append(e)
+                if e[3] == "Skill" and e[5]:
+                    skills.add(e[5])
+                if e[3].startswith("mcp__"):
+                    servers.add(e[3].split("__")[1])
                 if e[3] in ("Agent", "Task"):
                     agents += 1
             elif e[0] == "a":
@@ -109,10 +114,22 @@ def main():
         if sub:
             for m in {e[1][:16] for e in ev}:
                 busy[m] += 1
-    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()))
+    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), len(skills), len(servers), setup())
 
 
-def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens):
+def setup():
+    """指示書とフックがあるか。中身は読み出さず、有無だけ見る。"""
+    home = os.path.expanduser("~")
+    notes = any(os.path.exists(os.path.join(d, n)) for d, n in ((CLAUDE, "CLAUDE.md"), (home, "CLAUDE.md"), (home, "AGENTS.md")))
+    try:
+        with open(os.path.join(CLAUDE, "settings.json")) as f:
+            hooks = bool(json.load(f).get("hooks"))
+    except (OSError, ValueError):
+        hooks = False
+    return {"instructions": notes, "hooks": hooks}
+
+
+def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens, skills, servers, ready):
     """数えたものをまとめて extra.json に書く（Codex 版も同じ形で使う）。"""
     top = max(busy.values(), default=0)
     streak = best = 0
@@ -125,7 +142,7 @@ def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, lo
               "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
               "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
               "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
-              "longest_run": longest, "out_tokens": out_tokens, "daily": sorted(daily.items())}
+              "longest_run": longest, "out_tokens": out_tokens, "skills": skills, "servers": servers, **ready, "daily": sorted(daily.items())}
     with open(os.path.join(OUT, "extra.json"), "w") as f:
         json.dump(result, f)
     print(result)

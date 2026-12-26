@@ -16,30 +16,30 @@ axes = d["axes"]
 
 PAPER, INK, SUB, RULE, HEAD, RED = "#fffdf6", "#23262b", "#6d6f73", "#4a5a50", "#e9f0e6", "#d5372b"
 FONT = '"YuKyokasho Yoko","YuKyokasho","Klee","UD Digi Kyokasho N-R","Klee One",serif'
-ABOUT = {"使いこみ": "たくさん、こつこつ使う", "任せ方": "裏のAIに仕事を分ける", "モデル選び": "仕事に合うAIを選ぶ", "会話の仕切り直し": "区切りで新しい会話にする",
-         "一発で通る": "言い直しなしで伝える", "確かめる力": "直したら動かして確かめる"}
-PRAISE = {"任せ方": "仕事の分け方", "モデル選び": "AIの選び方", "会話の仕切り直し": "話の区切り方",
-          "一発で通る": "伝え方", "確かめる力": "確かめ方"}
-NEXT = {"任せ方": "次は、裏のAIにも仕事を分けてみましょう。", "モデル選び": "次は、軽い仕事を軽いAIに頼んでみましょう。",
-        "会話の仕切り直し": "次は、区切りで新しい会話を始めてみましょう。", "一発で通る": "次は、完成の形を先に伝えてみましょう。",
+ABOUT = {"使いこみ": "たくさん、こつこつ使う", "モデル選び": "仕事に合うAIを選ぶ", "道具づかい": "指示書・スキル・裏のAIを使う",
+         "頼み方": "言い直しなく伝え、区切りで仕切り直す", "確かめる力": "直したら動かして確かめる"}
+PRAISE = {"モデル選び": "AIの選び方", "道具づかい": "道具の使い方", "頼み方": "頼み方", "確かめる力": "確かめ方"}
+NEXT = {"モデル選び": "次は、軽い仕事を軽いAIに頼んでみましょう。", "道具づかい": "次は、よくやる作業をスキルにしてみましょう。",
+        "一発で通る": "次は、完成の形を先に伝えてみましょう。", "会話の仕切り直し": "次は、区切りで新しい会話を始めてみましょう。",
         "確かめる力": "次は、動かして確かめるところまで頼みましょう。"}
 STAMP = {"S": ["たいへん", "よく", "できました"], "A": ["よく", "できました"], "B": ["がんばり", "ました"], "C": ["これから", "たのしみ"]}
 
 # 強いところを呼び名に、これから伸びるところは持ち味として前半にする。けなす言葉は使わない
 by = {a["title"]: a for a in axes}
-skills = [a for a in axes if a["title"] != "使いこみ"]  # タイプ名と所見は、使い方の項目で決める
+scored = [a for a in axes if a["score"] is not None]  # 材料がない項目は「－」で行だけ残す
+skills = [a for a in scored if a["title"] != "使いこみ"]  # タイプ名と所見は、使い方の項目で決める
 order = sorted(skills, key=lambda a: -a["score"])
 strong, weak = order[0]["title"], order[-1]["title"]
-NOUN = "現場監督" if by["任せ方"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
-    "任せ方": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "会話の仕切り直し": "整理王", "一発で通る": "狙撃手"}[strong]
-ADJ = {"任せ方": "職人肌の", "モデル選び": "いつも本気の", "会話の仕切り直し": "とことん語る", "一発で通る": "こだわり派の", "確かめる力": "ノリのいい"}[weak]
+NOUN = "現場監督" if by["道具づかい"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
+    "道具づかい": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "頼み方": "伝え上手"}[strong]
+ADJ = {"道具づかい": "職人肌の", "モデル選び": "いつも本気の", "頼み方": "とことん語る", "確かめる力": "ノリのいい"}[weak]
 TYPE = ADJ + NOUN
 FEW = 30  # 依頼がこれより少ないと点は参考
 good = [a["title"] for a in order[:2] if a["score"] >= 70]
-comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT[weak]]
-if d["total"] < round(sum(a["score"] for a in axes) / len(axes)):  # 使いこみが少なくて総合点を抑えたとき
+comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT[by[weak].get("low", weak)]]
+if d["total"] < round(sum(a["score"] for a in scored) / len(scored)):  # 使いこみが少なくて総合点を抑えたとき
     comment[1] = "もっと使うと、点が伸びていきます。"
-if all(a["grade"] == "S" for a in axes):
+if all(a["grade"] == "S" for a in scored):
     TYPE, comment = "伝説の現場監督", ["どの項目もたいへんよくできています。", "この調子で続けましょう。"]
 stamp = STAMP[d["grade"]]
 if d["asks"] < FEW:  # 少ない記録では満点も出やすいので、参考と書く
@@ -90,9 +90,10 @@ for i, a in enumerate(axes):
     y = top + hh + rh * i
     o.append(text(96, y + mid + 36, a["title"], 30, weight=700))
     o.append(text(96, y + mid + 61, ABOUT[a["title"]], 19, SUB))
-    o.append(text(568, y + mid + 48, str(a["score"]), 36, weight=700, anchor="middle"))
-    col = 2 if a["score"] >= 70 else 3 if a["score"] >= 50 else 4
-    o.append(maru((cols[col] + cols[col + 1]) / 2, y + rh / 2))
+    o.append(text(568, y + mid + 48, "－" if a["score"] is None else str(a["score"]), 36, weight=700, anchor="middle"))
+    if a["score"] is not None:
+        col = 2 if a["score"] >= 70 else 3 if a["score"] >= 50 else 4
+        o.append(maru((cols[col] + cols[col + 1]) / 2, y + rh / 2))
     o.append(line(72, y, 1008, y))
 o += [line(x, top, x, bottom) for x in cols[1:-1]]
 
