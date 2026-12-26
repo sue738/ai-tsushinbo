@@ -9,7 +9,8 @@ import re
 import sys
 import time
 
-from extra import CHECK, CODE, KEY, RUNNER, harness, jobs, mask, summarize
+import harness
+from extra import CHECK, CODE, KEY, RUNNER, jobs, mask, summarize
 from paths import CODEX, DAYS, OUT
 
 SINCE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -42,7 +43,7 @@ def text_of(content):
 
 
 def read(path):
-    s = {"sid": "", "child": False, "parent": None, "auto": False, "events": [], "brief": ""}
+    s = {"sid": "", "child": False, "parent": None, "auto": False, "events": [], "brief": "", "cwd": None}
     model, counted = "", []  # counted: 使用量の行が無い古い記録の代わり
     with open(path, errors="replace") as f:
         for line in f:
@@ -54,6 +55,7 @@ def read(path):
             if kind == "session_meta" and not s["sid"]:
                 src = p.get("source")
                 s["sid"], s["auto"] = p.get("id") or path, src == "exec"
+                s["cwd"] = p.get("cwd")
                 if isinstance(src, dict):
                     spawn = (src.get("subagent") or {}) if isinstance(src.get("subagent"), dict) else {}
                     if "thread_spawn" not in spawn:
@@ -105,18 +107,6 @@ def looked(e, names):
     if name == "Bash":
         return bool(CHECK.search(cmd) or any(re.search(RUNNER + re.escape(n), cmd) for n in names))
     return name == "ImageView" or bool(re.search(r"screenshot|snapshot", name + cmd, re.I))
-
-
-def setup():
-    home = os.path.expanduser("~")
-    try:
-        with open(os.path.join(CODEX, "hooks.json")) as f:
-            found = json.load(f).get("hooks", {})
-        hooks = sum(len(x.get("hooks", [])) for v in found.values() for x in v)
-    except (OSError, ValueError, AttributeError):
-        hooks = 0
-    return harness([os.path.join(CODEX, "skills"), os.path.join(home, ".agents", "skills")],
-                   [os.path.join(CODEX, "AGENTS.md"), os.path.join(home, "AGENTS.md")], hooks)
 
 
 def main():
@@ -244,7 +234,7 @@ def main():
     print("ファイル", len(files), "依頼", sum(not t["auto"] for t in turns), "自動実行の依頼", sum(t["auto"] for t in turns), "裏のAI", len(agents))
     if unknown:
         print("料金表にないモデル（費用0で計算）:", ", ".join(sorted(m or "不明" for m in unknown)))
-    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, skills, len(servers), setup(), roles)
+    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, skills, len(servers), harness.count({s["cwd"] for s in sessions.values() if s["cwd"]}), roles)
 
 
 if __name__ == "__main__":

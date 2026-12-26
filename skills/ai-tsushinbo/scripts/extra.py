@@ -9,7 +9,8 @@ import re
 import time
 from multiprocessing import Pool
 
-from paths import CLAUDE, DAYS, OUT, ROOT
+import harness
+from paths import DAYS, OUT, ROOT
 
 NOW = dt.datetime.now(dt.timezone.utc)
 SINCE = (NOW - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -53,7 +54,7 @@ LOOKS = re.compile(r"screenshot|snapshot|mcp__claude-in-chrome__computer|browser
 
 
 def read(path):
-    out = []
+    out, where = [], None
     try:
         with open(path, errors="ignore") as f:
             for line in f:
@@ -66,6 +67,9 @@ def read(path):
                 ts, m = o.get("timestamp") or "", o.get("message") or {}
                 if ts < SINCE:
                     continue
+                if not where and o.get("cwd"):
+                    where = o["cwd"]
+                    out.append(("c", ts, where))
                 c = m.get("content")
                 if o.get("type") == "assistant":
                     for b in c if isinstance(c, list) else []:
@@ -98,6 +102,7 @@ def main():
     busy, longest = collections.Counter(), 0
     skills, servers = set(), set()
     roles = collections.Counter()
+    cwds = set()
     for path, ev in sorted(parsed):
         sub = "/subagents/" in path
         turn = []
@@ -119,6 +124,8 @@ def main():
             roles.update(set().union(*(jobs(e[3], [e[4]] if e[4] else []) for e in turn)))
             turn.clear()
 
+        cwds.update(e[2] for e in ev if e[0] == "c")
+        ev = [e for e in ev if e[0] != "c"]
         first = last_ts = None
         for e in ev:
             if e[2] in seen:
@@ -151,29 +158,7 @@ def main():
         if sub:
             for m in {e[1][:16] for e in ev}:
                 busy[m] += 1
-    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), skills, len(servers), setup(), roles)
-
-
-def harness(skill_dirs, notes_files, hooks):
-    """自分で置いたスキル、指示書、フックの数。指示書は行数と更新日だけを見る。"""
-    installed = {os.path.basename(os.path.dirname(f)) for d in skill_dirs for f in glob.glob(os.path.join(d, "*", "SKILL.md"))}
-    notes = {os.path.realpath(f) for f in notes_files if os.path.isfile(f) and os.path.getsize(f)}
-    lines = 0
-    for f in notes:
-        with open(f, errors="ignore") as h:
-            lines += sum(1 for _ in h)
-    return {"installed": installed, "hooks": hooks, "notes_lines": lines,
-            "notes_fresh": any(os.path.getmtime(f) > time.time() - DAYS * 86400 for f in notes)}
-
-
-def setup():
-    home = os.path.expanduser("~")
-    try:
-        with open(os.path.join(CLAUDE, "settings.json")) as f:
-            hooks = sum(len(x.get("hooks", [])) for v in json.load(f).get("hooks", {}).values() for x in v)
-    except (OSError, ValueError, AttributeError):
-        hooks = 0
-    return harness([os.path.join(CLAUDE, "skills")], [os.path.join(CLAUDE, "CLAUDE.md"), os.path.join(home, "CLAUDE.md"), os.path.join(home, "AGENTS.md")], hooks)
+    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), skills, len(servers), harness.count(cwds), roles)
 
 
 def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens, skills, servers, ready, roles):
@@ -189,9 +174,8 @@ def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, lo
               "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
               "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
               "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
-              "longest_run": longest, "out_tokens": out_tokens, "servers": servers, "jobs": roles.most_common(), "skills_installed": len(ready["installed"]),
-              "skills_used": len(ready["installed"] & {n.split(":")[-1] for n in skills}),
-              "hooks": ready["hooks"], "notes_lines": ready["notes_lines"], "notes_fresh": ready["notes_fresh"], "daily": sorted(daily.items())}
+              "longest_run": longest, "out_tokens": out_tokens, "servers": servers, "jobs": roles.most_common(), "skills_used": len(ready["known"] & {n.split(":")[-1] for n in skills}),
+              **{k: ready[k] for k in ("hooks", "notes_count", "notes_short", "notes_max", "notes_fresh")}, "daily": sorted(daily.items())}
     with open(os.path.join(OUT, "extra.json"), "w") as f:
         json.dump(result, f)
     print(result)
