@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.json.bak
+*.png
+turns.json
+labels*.json
+report.html
+score.json
+extra.json

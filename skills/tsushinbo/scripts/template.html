@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI活用度</title>
+<style>
+:root{--surface:#fff;--page:#f7f7f5;--ink:#191919;--sub:#666;--grid:#e8e8e5;--need:#257de0;--over:#f47230}
+@media (prefers-color-scheme:dark){:root{--surface:#191919;--page:#101010;--ink:#efefef;--sub:#9c9c9c;--grid:#2e2e2e;--need:#338ced;--over:#e76624}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.7 -apple-system,"Hiragino Sans",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:16px;padding:20px 22px;margin-top:12px;min-width:0}
+.sub{color:var(--sub);font-size:13px}
+.hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 56px;text-align:center;padding:28px}
+.grade{font-size:220px;font-weight:800;line-height:1}
+.points{font-size:80px;font-weight:800;line-height:1.1}
+.points small{font-size:24px;font-weight:400;color:var(--sub)}
+.scale{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.scale span{border:1px solid var(--grid);border-radius:999px;padding:2px 12px;font-size:13px;color:var(--sub)}
+.scale span.on{background:var(--ink);border-color:var(--ink);color:var(--surface);font-weight:700}
+.axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.axes .card{display:flex;flex-direction:column;gap:8px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.head b{font-size:17px}
+.head b{white-space:nowrap}
+.head .g{font-size:52px;font-weight:800;line-height:1}
+.meter{height:10px;background:var(--grid);border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--need)}
+.todo{border-top:1px solid var(--grid);padding-top:8px;margin-top:auto}
+.todo span{display:block;font-size:12px;color:var(--sub)}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:700;padding:14px 22px;background:var(--surface);border:1px solid var(--grid);border-radius:16px}
+h2{font-size:15px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{white-space:nowrap}
+td:nth-child(1){width:52%;word-break:break-all}
+td:nth-child(3){min-width:200px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:90px 1fr 60px;gap:8px;align-items:center;margin:6px 0}
+.bar i{display:block;height:12px;background:var(--need);border-radius:0 4px 4px 0}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 6px 0 14px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--sub);font-size:11px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:8px 10px;border-radius:8px;max-width:320px;font-size:12px;line-height:1.5;z-index:9}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+  <div class="sub" id="span"></div>
+  <section class="card hero" id="hero"></section>
+  <div class="axes" id="axes"></div>
+
+  <details><summary>もったいなかった依頼を見る（モデル選び）</summary>
+    <div class="card"><h2>2人の判定役がどちらも「Sonnet級で足りた」とした依頼</h2><div class="scroll" id="waste"></div></div></details>
+  <details><summary>仕切り直せばよかった再開を見る（会話の仕切り直し）</summary>
+    <div class="card"><h2>余分な費用が大きかった再開</h2><div class="scroll" id="cold"></div></div></details>
+  <details><summary>言い直しになった依頼を見る（一発で通る）</summary>
+    <div class="card"><h2>2人の判定役がどちらも言い直しとした依頼</h2><div class="scroll" id="redo"></div></div></details>
+  <details><summary>全体の図を見る</summary>
+    <div class="card"><h2>依頼1件が1つの点</h2>
+      <div class="sub"><span class="key" style="background:var(--over);margin-left:0"></span>Sonnet級で足りた<span class="key" style="background:var(--need)"></span>それ以外　右ほど重い会話、上ほど高い依頼</div>
+      <div id="dots"></div></div>
+    <div class="card"><h2>30日の費用の内訳</h2><div id="models"></div></div></details>
+  <p class="sub" id="note"></p>
+</main>
+<div id="tip" hidden></div>
+<script>
+const D = /*DATA*/null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd = v => '$' + (v < 10 ? v.toFixed(2) : Math.round(v).toLocaleString());
+
+$('#span').textContent = `AI活用度　${D.since} からの30日・依頼 ${D.turns.toLocaleString()}件・費用 ${usd(D.spend)}`;
+$('#hero').innerHTML = `<div class="grade">${D.grade}</div>
+  <div><div class="points">${D.total}<small> / 100点</small></div>
+    <div class="scale">${['S 85〜', 'A 70〜', 'B 50〜', 'C 〜49'].map(t => `<span class="${t[0] === D.grade ? 'on' : ''}">${t}</span>`).join('')}</div>
+    <p><b>${D.next}</b><br>いちばん伸びしろがあるのは「${D.best}」です。</p></div>`;
+$('#axes').innerHTML = D.axes.map(a => `<section class="card">
+  <div class="head"><b>${a.title}</b><span class="g">${a.grade}</span></div>
+  <div><b style="font-size:24px">${a.score}</b>点<div class="meter"><i style="width:${a.score}%"></i></div></div>
+  <div>${a.fact}</div><div class="sub">${a.rule}</div>
+  <div class="todo"><span>次からこうする</span>${a.todo}</div></section>`).join('');
+
+function list(id, rows, head, value) {
+  $(id).innerHTML = `<table><tr><th>依頼</th><th>使ったモデル</th><th>中身</th>${head ? `<th class="num">${head}</th>` : ''}</tr>` +
+    rows.map(p => `<tr><td>${esc(p.q)}</td><td style="white-space:nowrap">${esc(p.m)}</td><td>${esc(p.why)}</td>${head ? `<td class="num">${usd(value(p))}</td>` : ''}</tr>`).join('') + '</table>';
+}
+list('#waste', D.points.concat(D.agents).filter(p => p.saving > 0).sort((a, b) => b.saving - a.saving).slice(0, 8), '安くできた額', p => p.saving);
+list('#cold', D.cold, '余分な額', p => p.v);
+list('#redo', D.points.filter(p => p.both_redo).sort((a, b) => b.cost - a.cost).slice(0, 8));
+
+const max = D.models.length ? D.models[0][1] : 1;
+$('#models').innerHTML = D.models.map(([n, v]) => `<div class="bar"><span>${n}</span><span><i style="width:${v / max * 100}%"></i></span><span>${usd(v)}</span></div>`).join('');
+
+(function dots() {
+  if (!D.points.length) return;
+  const W = 1040, H = 340, L = 44, B = 28, T = 10;
+  const xmax = Math.max(...D.points.map(p => p.ctx)), lo = Math.log10(.01), hi = Math.log10(Math.max(...D.points.map(p => p.cost)) * 1.2);
+  const x = c => L + c / xmax * (W - L - 10), y = c => T + (hi - Math.log10(Math.max(c, .01))) / (hi - lo) * (H - T - B);
+  let s = '';
+  for (const g of [.01, .1, 1, 10, 100]) if (Math.log10(g) <= hi) s += `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(g) + 4}" text-anchor="end">$${g}</text>`;
+  for (let k = 0; k <= xmax; k += 100000) s += `<text x="${x(k)}" y="${H - 8}" text-anchor="middle">${k ? k / 10000 + '万' : 0}</text>`;
+  s += `<line x1="${x(D.heavy)}" x2="${x(D.heavy)}" y1="${T}" y2="${H - B}" stroke="var(--sub)" stroke-dasharray="3 4"/><text x="${x(D.heavy) + 5}" y="${T + 10}">ここから「重い」</text>`;
+  s += `<text x="${W}" y="${H + 8}" text-anchor="end">始めた時点で読み込んでいた量（トークン）</text>`;
+  D.points.forEach((p, i) => {
+    s += `<circle cx="${x(p.ctx)}" cy="${y(p.cost)}" r="4.5" fill="var(--${p.over ? 'over' : 'need'})" stroke="var(--surface)" stroke-width="2"/>`;
+    s += `<circle cx="${x(p.ctx)}" cy="${y(p.cost)}" r="10" fill="transparent" data-i="${i}"/>`;
+  });
+  $('#dots').innerHTML = `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="依頼ごとの費用と読み込み量">${s}</svg>`;
+})();
+
+$('#note').textContent = `点の線引きは仮置きで、自分の前回との比較に使う値です。モデル選びと言い直しは、${D.judged}件と裏のエージェント${D.agents.length}件を2人の判定役（Opus 5.6 と Sonnet 5.6）が採点した平均から全体を推し量っています。依頼の見た目からの推定で、軽いモデルに実際にやらせた確認はしていません。金額はAPI料金への換算です。`;
+document.addEventListener('mousemove', e => {
+  const i = e.target.dataset && e.target.dataset.i, tip = $('#tip');
+  if (i === undefined) { tip.hidden = true; return; }
+  const p = D.points[i];
+  tip.innerHTML = `${esc(p.q)}<br>${p.m}・${usd(p.cost)}・読み込み ${Math.round(p.ctx / 1000)}千<br>${esc(p.why)}`;
+  tip.hidden = false;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - 340) + 'px';
+  tip.style.top = Math.min(e.clientY + 12, innerHeight - tip.offsetHeight - 8) + 'px';
+});
+</script>
+</body>
+</html>

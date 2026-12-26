@@ -1,0 +1,7 @@
+{
+  "name": "cc-tsushinbo",
+  "owner": { "name": "cc-tsushinbo" },
+  "plugins": [
+    { "name": "cc-tsushinbo", "source": "./", "description": "Claude Code の使い方の通信簿" }
+  ]
+}

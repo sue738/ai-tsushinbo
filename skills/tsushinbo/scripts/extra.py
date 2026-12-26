@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""会話の文面を使わず、操作の記録だけから追加の指標と小ネタを数えて extra.json に書く。"""
+import collections
+import datetime as dt
+import glob
+import json
+import os
+import re
+import time
+from multiprocessing import Pool
+
+from paths import DAYS, OUT, ROOT
+
+NOW = dt.datetime.now(dt.timezone.utc)
+SINCE = (NOW - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
+CODE = re.compile(r"\.(py|js|mjs|ts|tsx|jsx|go|rb|sh|html|css|swift|rs|java|kt|c|cpp|php|dart|lua|luau|sql|tf)$")
+CHECK = re.compile(r"\b(pytest|vitest|jest|rspec|tsc|eslint|ruff|py_compile|unittest)\b|\b(go|cargo) (test|vet|build|check|run)\b|\b(npm|pnpm|yarn|bun) (run |run-script )?(test|build|lint|typecheck|check)\b|\bbun test\b|node --test|bash -n |\bmake (test|check)\b|verify\.sh|(python3?|node|bash|ruby) [^ |;&]*test[^ |;&]*\.|--headless|--screenshot")
+RUNNER = r"(?:\b(?:python3?|node|bash|sh|ruby|bun|deno)\b[^|;&\n]*|\./[^ ]*)"
+EDITS = {"Edit", "Write", "NotebookEdit"}
+LOOKS = re.compile(r"screenshot|snapshot|mcp__claude-in-chrome__computer|browser_take|screen_capture")
+
+
+def read(path):
+    out = []
+    try:
+        with open(path, errors="ignore") as f:
+            for line in f:
+                if '"type":"assistant"' not in line and '"type":"user"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                ts, m = o.get("timestamp") or "", o.get("message") or {}
+                if ts < SINCE:
+                    continue
+                c = m.get("content")
+                if o.get("type") == "assistant":
+                    for b in c if isinstance(c, list) else []:
+                        if b.get("type") == "tool_use":
+                            i = b.get("input") or {}
+                            out.append(("t", ts, b.get("id"), b["name"], str(i.get("file_path") or ""), str(i.get("command") or "")[:2000]))
+                    u = m.get("usage")
+                    if u and m.get("model") != "<synthetic>":
+                        ctx = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                        out.append(("a", ts, m.get("id"), ctx, u.get("output_tokens", 0) or 0, o.get("entrypoint") == "sdk-cli"))
+                elif not (o.get("isMeta") or o.get("isCompactSummary") or o.get("isSidechain")):
+                    t = c if isinstance(c, str) else "".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
+                    if t.strip() and not t.strip().startswith(("<", "Caveat", "This session", "Base directory", "Stop hook", "Another Claude", "[Request interrupted")):
+                        out.append(("u", ts, o.get("uuid")))
+    except OSError:
+        pass
+    return path, out
+
+
+def main():
+    files = [p for p in glob.glob(ROOT + "/**/*.jsonl", recursive=True) if os.path.getmtime(p) > time.time() - DAYS * 86400]
+    with Pool(8) as pool:
+        parsed = pool.map(read, files, chunksize=4)
+    seen, peak, out_tok = set(), collections.Counter(), {}
+    edited = checked = 0
+    agents = asks = 0
+    days, hours = set(), collections.Counter()
+    daily = collections.Counter()
+    busy, longest = collections.Counter(), 0
+    for path, ev in sorted(parsed):
+        sub = "/subagents/" in path
+        turn = []
+
+        def close():
+            nonlocal edited, checked, longest
+            last, names = None, []
+            for i, e in enumerate(turn):
+                if e[3] in EDITS and CODE.search(e[4]):
+                    last = i
+                    names.append(os.path.basename(e[4]))
+            if last is not None:
+                edited += 1
+                for e in turn[last + 1:]:
+                    if (e[3] == "Bash" and (CHECK.search(e[5]) or any(re.search(RUNNER + re.escape(n), e[5]) for n in names))) or LOOKS.search(e[3]) or (e[3] == "Read" and e[4].endswith(".png")):
+                        checked += 1
+                        break
+            longest = max(longest, len(turn))
+            turn.clear()
+
+        first = last_ts = None
+        for e in ev:
+            if e[2] in seen:
+                continue
+            seen.add(e[2])
+            first, last_ts = first or e[1], e[1]
+            if e[0] == "u" and not sub:
+                close()
+                asks += 1
+                local = dt.datetime.fromisoformat(e[1].replace("Z", "+00:00")).astimezone()
+                days.add(local.date())
+                daily[local.date().isoformat()] += 1
+                hours[local.hour] += 1
+            elif e[0] == "t":
+                if not sub:
+                    turn.append(e)
+                if e[3] in ("Agent", "Task"):
+                    agents += 1
+            elif e[0] == "a":
+                if not sub and not e[5]:
+                    peak[path] = max(peak[path], e[3])
+                out_tok[e[2]] = e[4]
+        close()
+        if sub:
+            for m in {e[1][:16] for e in ev}:
+                busy[m] += 1
+    top = max(busy.values(), default=0)
+    streak = best = 0
+    prev = None
+    for d in sorted(days):
+        streak = streak + 1 if prev and (d - prev).days == 1 else 1
+        best, prev = max(best, streak), d
+    ctx = sorted(peak.values())
+    result = {"edited_turns": edited, "checked_turns": checked, "sessions": len(ctx), "heavy_sessions": sum(c >= 150_000 for c in ctx),
+              "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
+              "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
+              "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
+              "longest_run": longest, "out_tokens": sum(out_tok.values()), "daily": sorted(daily.items())}
+    with open(os.path.join(OUT, "extra.json"), "w") as f:
+        json.dump(result, f)
+    print(result)
+
+
+if __name__ == "__main__":
+    main()

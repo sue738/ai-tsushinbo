@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""turns.json と labels.json から report.html を作る。 使い方: python3 collect.py && python3 judge.py && python3 report.py"""
+import json
+import os
+import sys
+import statistics
+
+from paths import HERE, OUT
+
+HEAVY = 150_000  # これ以上を読み込んでいる会話を「重い」と呼ぶ
+# 点の付け方: むだの割合が 0% なら100点、下の値以上なら0点（線は仮置き。自分の推移を比べるためのもの）
+CAP = {"model": .30, "context": .20, "redo": .25}
+FULL_DELEGATE = .50  # 作業（出力の量）のこの割合を軽いモデルの裏方がやっていたら100点
+GRADES = ((85, "S"), (70, "A"), (50, "B"), (0, "C"))
+
+def load(name):
+    path = os.path.join(OUT, name)
+    return json.load(open(path)) if os.path.exists(path) else {"picked": [], "labels": {}}
+
+
+JUDGED = "--no-judge" not in sys.argv
+data = json.load(open(os.path.join(OUT, "turns.json")))
+lab = load("labels.json") if JUDGED else {"picked": [], "labels": {}}
+lab_a = load("labels_agents.json") if JUDGED else {"picked": [], "labels": {}}
+PRICE = data["price"]
+TIER = {"light": 0, "mid": 1, "top": 2}
+
+
+def price(model):
+    return next((v for k, v in PRICE.items() if k in model), None)
+
+
+def used_tier(model):
+    return 0 if "haiku" in model else 1 if "sonnet" in model else 2
+
+
+def as_sonnet(t):
+    p, q = t["p"], PRICE["sonnet-5-6"]
+    return (p["in"] * q[0] + p["out"] * q[1] + p["read"] * q[2] + (p["write"] - p["w1h"]) * q[3] + p["w1h"] * q[4]) / 1e6
+
+
+def name(model):
+    fam, *ver = model.replace("claude-", "").split("-")
+    return f"{fam.title()} {'.'.join(ver[:2])}"
+
+
+def score(key, waste):
+    s = round(max(0, min(1, 1 - waste / CAP[key])) * 100)
+    return s, next(g for line, g in GRADES if s >= line)
+
+
+turns = [t for t in data["turns"] if not t["auto"]]
+seen, first = set(), []
+for t in turns:
+    if t["sid"] not in seen:
+        seen.add(t["sid"])
+        first.append(t["ctx"])
+if not turns:
+    sys.exit("期間内の依頼がありません。")
+base = statistics.median(first)
+mine = sum(t["cost"] + t["sub"] for t in turns) or 1e-9
+
+# 冷めた重い会話の再開: 新しい会話でも払う分（基準の読み込み）は引く
+cold, cold_keys = [], set()
+for t in turns:
+    p = price(t["model"])
+    if p and (t["gap"] or 0) > 60 and t["ctx"] >= HEAVY:
+        cold_keys.add((t["sid"], t["ts"]))
+        over = max(0, min(t["first_write"], t["ctx"] - base)) * p[4] / 1e6
+        cold.append({"q": t["prompt"][:110], "m": name(t["model"]), "why": f"{t['gap'] / 60:.0f}時間ぶり・{t['ctx'] / 10000:.0f}万トークン", "v": over})
+
+fresh = {(t["sid"], t["ts"]): t for t in turns}
+pts = []
+for t in lab["picked"]:
+    r = [lab["labels"].get(j, {}).get(str(t["i"])) for j in ("opus", "sonnet")]
+    if not all(r):
+        continue
+    model = fresh.get((t["sid"], t["ts"]), t)["model"]
+    used, total, p = used_tier(model), t["cost"] + t["sub"], price(model)
+    over = [used == 2 and TIER.get(x["t"], 2) < 2 for x in r]
+    saving = max(0.0, t["cost"] - as_sonnet(t))
+    # 別の話を重い会話に足した分（冷めた再開と重ならないものだけ）
+    carried = 0.0
+    if p and t["ctx"] >= HEAVY and (t["sid"], t["ts"]) not in cold_keys:
+        extra = t["ctx"] - base
+        carried = (extra * t["calls"] * p[2] + min(t["first_write"], extra) * (p[4] - p[2])) / 1e6 * sum(x["n"] for x in r) / 2
+    pts.append({"q": t["prompt"][:110], "m": name(model), "used": used, "cost": round(total, 3), "main": t["cost"], "ctx": t["ctx"], "w": t["weight"],
+                "over": all(over), "half": sum(over) / 2, "saving": saving if all(over) else 0, "mean_saving": saving * sum(over) / 2,
+                "redo": sum(x["r"] for x in r) / 2, "both_redo": all(x["r"] for x in r), "carried": carried, "why": r[0]["w"]})
+
+W = sum(p["w"] for p in pts)
+spend = sum(p["w"] * p["cost"] for p in pts)
+saved_main = sum(p["w"] * p["mean_saving"] for p in pts) / (sum(p["w"] * p["main"] for p in pts) or 1) * sum(t["cost"] for t in turns)
+# 裏のエージェントも同じ基準で採点し、重すぎるモデルの分を足す
+ag = []
+for a in lab_a["picked"]:
+    r = [lab_a["labels"].get(j, {}).get(str(a["i"])) for j in ("opus", "sonnet")]
+    if not all(r):
+        continue
+    over = [used_tier(a["model"]) == 2 and TIER.get(x["t"], 2) < 2 for x in r]
+    saving = max(0.0, a["cost"] - as_sonnet(a))
+    ag.append({"q": "（裏のエージェント）" + a["prompt"][:100], "m": name(a["model"]), "why": r[0]["w"], "w": a["weight"], "cost": a["cost"],
+               "saving": saving if all(over) else 0, "mean_saving": saving * sum(over) / 2})
+agent_total = sum(a["cost"] for a in data["agents"])
+saved_agents = sum(a["w"] * a["mean_saving"] for a in ag) / (sum(a["w"] * a["cost"] for a in ag) or 1) * agent_total
+saved = saved_main + saved_agents
+work = {k: v for k, v in data["work"].items()}
+light_backstage = sum(v for k, v in work.items() if not k.startswith("main|") and ("sonnet" in k or "haiku" in k)) / (sum(work.values()) or 1)
+heavy_backstage = sum(v for k, v in work.items() if not k.startswith("main|") and not ("sonnet" in k or "haiku" in k)) / (sum(work.values()) or 1)
+carried = sum(p["w"] * p["carried"] for p in pts) / (spend or 1) * mine
+wasted_context = sum(c["v"] for c in cold) + carried
+redo = sum(p["w"] * p["redo"] for p in pts) / (W or 1)
+lighter = sum(p["w"] * p["half"] for p in pts if p["used"] == 2) / (sum(p["w"] for p in pts if p["used"] == 2) or 1)
+
+axes = []
+for key, title, waste, fact, todo in (
+    ("model", "モデル選び", saved / mine,
+     f"OpusとFableの依頼の{lighter:.0%}は、Sonnet級で足りた。裏のエージェントの分（約${saved_agents:,.0f}）も入れて、約${saved:,.0f}安くできた可能性。",
+     "範囲が決まった作業は Sonnet に任せる。"),
+    ("context", "会話の仕切り直し", wasted_context / mine,
+     f"重い会話を1時間以上あけて{len(cold)}回再開。読み込み直しなどで約${wasted_context:,.0f}の余分。",
+     "席を離れる前に引き継ぎメモを頼み、戻ったら新しい会話で始める。"),
+    ("redo", "一発で通る", redo,
+     f"依頼の{redo:.0%}が、前の返答への言い直し。",
+     "最初に「どうなったら完成か」と、確かめ方を書く。"),
+):
+    if key != "context" and not pts:
+        continue  # 判定役を呼ばないときは、判定が要る軸は対象外
+    s, g = score(key, waste)
+    axes.append({"title": title, "score": s, "grade": g, "fact": fact, "todo": todo,
+                 "rule": f"むだの割合 {waste:.0%}（0%で100点、{CAP[key]:.0%}で0点）"})
+s = round(min(1, light_backstage / FULL_DELEGATE) * 100)
+axes.insert(0, {"title": "任せ方", "score": s, "grade": next(g for line, g in GRADES if s >= line),
+                "fact": f"全部の作業の{light_backstage:.0%}を、裏で動くSonnet・Haikuがやった。OpusとFableの裏方は{heavy_backstage:.0%}。",
+                "rule": f"軽い裏方の割合 {light_backstage:.0%}（0%で0点、{FULL_DELEGATE:.0%}で100点）",
+                "todo": "調べ物、巡回、大量の読み込みは、SonnetかHaikuの裏方に出す。"})
+# 確かめる力: コードを直した依頼のうち、最後の修正より後に動かして確かめた割合。線は海外ツール pilot の値（90%で満点、20%で0点）
+ex = json.load(open(os.path.join(OUT, "extra.json")))
+rate = ex["checked_turns"] / ex["edited_turns"] if ex["edited_turns"] else None
+s = 0 if rate is None else round(max(0, min(1, (rate - .2) / .7)) * 100)
+if rate is not None:
+    axes.append({"title": "確かめる力", "score": s, "grade": next(g for line, g in GRADES if s >= line),
+             "fact": f"コードを直した{ex['edited_turns']}回のうち{ex['checked_turns']}回、直した後に動かして確かめた。",
+             "rule": f"確かめた割合 {rate:.0%}（20%で0点、90%で100点）",
+             "todo": "直したら、テストか画面で確かめてから完了にする。"})
+total = round(sum(a["score"] for a in axes) / len(axes))
+grade = next(g for line, g in GRADES if total >= line)
+nxt = next(((line, g) for line, g in reversed(GRADES) if line > total), None)
+
+page = {"total": total, "grade": grade, "axes": axes, "best": min(axes, key=lambda a: a["score"])["title"],
+        "next": f"あと{nxt[0] - total}点で{nxt[1]}" if nxt else "最高の評価",
+        "since": data["since"], "turns": len(turns), "judged": len(pts), "spend": sum(data["total"].values()),
+        "heavy": HEAVY, "points": pts, "agents": ag, "cold": sorted(cold, key=lambda c: -c["v"])[:8],
+        "models": sorted(([name(m), v] for m, v in data["total"].items() if v > 0), key=lambda x: -x[1])}
+html = open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
+with open(os.path.join(OUT, "report.html"), "w", encoding="utf-8") as f:
+    f.write(html.replace("/*DATA*/null", json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
+with open(os.path.join(OUT, "score.json"), "w") as f:
+    json.dump({"total": total, "grade": grade, "since": data["since"], "extra": ex,
+               "axes": [{"title": a["title"], "score": a["score"], "grade": a["grade"]} for a in axes]}, f, ensure_ascii=False)
+print("総合", grade, total, [(a["title"], a["grade"], a["score"], a["rule"]) for a in axes])
