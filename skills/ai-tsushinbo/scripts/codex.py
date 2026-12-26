@@ -9,7 +9,7 @@ import re
 import sys
 import time
 
-from extra import CHECK, CODE, KEY, RUNNER, harness, mask, summarize
+from extra import CHECK, CODE, KEY, RUNNER, harness, jobs, mask, summarize
 from paths import CODEX, DAYS, OUT
 
 SINCE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -91,6 +91,7 @@ def read(path):
                     s["events"].append(("t", ts, key, t, [], ""))
                 elif t == "SubAgentActivity" and i.get("kind") == "started":
                     s["events"].append(("spawn", ts, key))
+                    s["events"].append(("t", ts, f"{key}/spawn", "spawn", [], ""))
     if not any(e[0] == "a" for e in s["events"]):
         s["events"] += counted
     # 中身が0の使用量（枠の確認だけの行）は数えない
@@ -134,6 +135,7 @@ def main():
     peaks, days, hours, daily, busy, unknown = [], set(), collections.Counter(), collections.Counter(), collections.Counter(), set()
     mains = collections.defaultdict(list)
     skills, servers = set(), set()
+    roles = collections.Counter()
     for s in sessions.values():
         for e in s["events"]:
             if e[0] == "t":
@@ -168,6 +170,7 @@ def main():
                 edited += 1
                 checked += any(looked(e, names) for e in acts[at + 1:])
             longest = max(longest, len(acts))
+            roles.update(set().union(*(jobs(e[3], e[4]) for e in acts)))
             acts.clear()
 
         for e in s["events"]:
@@ -241,7 +244,7 @@ def main():
     print("ファイル", len(files), "依頼", sum(not t["auto"] for t in turns), "自動実行の依頼", sum(t["auto"] for t in turns), "裏のAI", len(agents))
     if unknown:
         print("料金表にないモデル（費用0で計算）:", ", ".join(sorted(m or "不明" for m in unknown)))
-    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, skills, len(servers), setup())
+    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, skills, len(servers), setup(), roles)
 
 
 if __name__ == "__main__":

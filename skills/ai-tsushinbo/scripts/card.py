@@ -114,15 +114,23 @@ o += [box(72, sy, 936, 154, sw=3), box(72, sy, 96, 154, HEAD), text(120, sy + 68
 # 活動の記録
 ry = sy + 170
 o.append(box(72, ry, 936, 96, sw=3))
+def role(found):
+    """いちばん多い係。2番目が僅差（8割以上）なら兼任にする。"""
+    if not found:
+        return "これから"
+    names = [n for n, v in found[:2] if v >= found[0][1] * .8]
+    return "・".join(names)
+
+
 records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
-           ("いちばん長い作業", ex["longest_run"], "回")]
+           ("係", role(ex["jobs"]), "")]
 w = 936 / len(records)
 o.append(box(72, ry, 936, 36, HEAD))
 for i, (label, value, unit) in enumerate(records):
     cx = 72 + w * i + w / 2
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
     full = i == 0 and value >= DAYS  # 期間の毎日使った
-    o.append(text(cx - (50 if full else 0), ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38, weight=700, anchor="middle"))
+    o.append(text(cx - (50 if full else 0), ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
     if full:
         o.append(f'<g transform="rotate(-6 {cx + 66} {ry + 66})"><rect x="{cx + 14}" y="{ry + 46}" width="104" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
                  + text(cx + 66, ry + 74, "皆勤賞", 25, RED, 700, "middle") + "</g>")

@@ -20,6 +20,27 @@ EDITS = {"Edit", "Write", "NotebookEdit"}
 # 鍵の形をした文字列。依頼に貼られた件数だけを数え、中身はどこにも出さない
 KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}"
                  r"|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+# 係: 依頼ごとに、どんな仕事をしたかで数える。コマンドの実行は誰でもするので数えない
+OWN = re.compile(r"/\.(?:claude|codex|agents)/(?:skills|hooks|agents|commands|projects/[^/]+/memory)/|CLAUDE\.md|AGENTS\.md|/SKILL\.md")
+LOOK = re.compile(r"\.(html|css|svg|pptx?|tsx|jsx|swift)$")
+
+
+def jobs(name, paths):
+    low, out = name.lower(), set()
+    if re.search(r"(slack|gmail|calendar)[\w-]*(__|\.)[\w-]*(send|schedule|draft|reply|forward|create_event|update_event)", low):
+        out.add("放送係")
+    if re.search(r"(notion|docs|slides)[\w-]*(__|\.)[\w-]*(create|update|batch)", low) or name == "Artifact":
+        out.add("掲示係")
+    if re.search(r"websearch|webfetch|web__run|^extension$|(notion|drive|slack)[\w-]*(__|\.)[\w-]*(search|fetch|read)|bq_query", low):
+        out.add("図書係")
+    if re.search(r"claude-in-chrome|playwright|computer-use|cua", low):
+        out.add("おつかい係")
+    if name in ("Agent", "Task", "Workflow", "spawn"):
+        out.add("学級委員")
+    if name in ("Edit", "Write"):
+        for path in paths:
+            out.add("生き物係" if OWN.search(path) else "図工係" if LOOK.search(path) else "工作係" if CODE.search(path) else "掲示係")
+    return out
 
 
 def mask(text):
@@ -76,6 +97,7 @@ def main():
     daily = collections.Counter()
     busy, longest = collections.Counter(), 0
     skills, servers = set(), set()
+    roles = collections.Counter()
     for path, ev in sorted(parsed):
         sub = "/subagents/" in path
         turn = []
@@ -94,6 +116,7 @@ def main():
                         checked += 1
                         break
             longest = max(longest, len(turn))
+            roles.update(set().union(*(jobs(e[3], [e[4]] if e[4] else []) for e in turn)))
             turn.clear()
 
         first = last_ts = None
@@ -128,7 +151,7 @@ def main():
         if sub:
             for m in {e[1][:16] for e in ev}:
                 busy[m] += 1
-    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), skills, len(servers), setup())
+    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), skills, len(servers), setup(), roles)
 
 
 def harness(skill_dirs, notes_files, hooks):
@@ -153,7 +176,7 @@ def setup():
     return harness([os.path.join(CLAUDE, "skills")], [os.path.join(CLAUDE, "CLAUDE.md"), os.path.join(home, "CLAUDE.md"), os.path.join(home, "AGENTS.md")], hooks)
 
 
-def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens, skills, servers, ready):
+def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens, skills, servers, ready, roles):
     """数えたものをまとめて extra.json に書く（Codex 版も同じ形で使う）。"""
     top = max(busy.values(), default=0)
     streak = best = 0
@@ -166,7 +189,7 @@ def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, lo
               "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
               "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
               "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
-              "longest_run": longest, "out_tokens": out_tokens, "servers": servers, "skills_installed": len(ready["installed"]),
+              "longest_run": longest, "out_tokens": out_tokens, "servers": servers, "jobs": roles.most_common(), "skills_installed": len(ready["installed"]),
               "skills_used": len(ready["installed"] & {n.split(":")[-1] for n in skills}),
               "hooks": ready["hooks"], "notes_lines": ready["notes_lines"], "notes_fresh": ready["notes_fresh"], "daily": sorted(daily.items())}
     with open(os.path.join(OUT, "extra.json"), "w") as f:
