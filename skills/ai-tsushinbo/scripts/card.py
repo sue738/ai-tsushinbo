@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 from paths import OUT
 
@@ -126,6 +127,14 @@ open(src, "w").write(html)
 if not CHROME:
     print(src, "（Chrome が無いので画像にはしていません）", TYPE)
 else:
-    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1080,1080", "--force-device-scale-factor=2",
-                    f"--screenshot={png}", "file://" + src], check=True, capture_output=True, timeout=60)
+    if os.path.exists(png):
+        os.remove(png)  # 前の回の画像を、今回のものと取り違えないようにする
+    r = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=1080,1080", "--force-device-scale-factor=2",
+                        f"--screenshot={png}", "file://" + src], capture_output=True, timeout=60)
+    if r.returncode or not os.path.exists(png):
+        sys.exit(f"""画像にできませんでした（サンドボックスの中では Chrome が動きません）。
+サンドボックスの外で、次を実行してください:
+  python3 "{os.path.abspath(__file__)}"
+通信簿はブラウザでも見られます: {src}
+代わりの画像は作らないでください。""")
     print(png, TYPE)

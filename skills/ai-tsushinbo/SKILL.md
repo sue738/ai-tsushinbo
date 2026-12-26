@@ -12,7 +12,9 @@ description: Claude Code や Codex の使い方を手元の記録から採点し
 
        python3 "<このスキルのフォルダ>/scripts/run.py" --source claude|codex [--no-judge]
 
-   Codex では、判定役の呼び出し（通信）、`~/.ai-tsushinbo` への書き込み、Chrome での画像化にサンドボックスの外の実行が要る。本人の承認をもらって実行する。
+   Codex では、最初から「サンドボックスの外で実行する」承認をもらって `run.py` を実行する。サンドボックスの中では、判定役の通信も Chrome での画像化も動かない。
 3. `~/.ai-tsushinbo/<claude か codex>/score.json` を読み、点と、よくできている所、次に伸ばす所を短く伝える。けなす言い方はしない。
+   - `score.json` の `asks`（依頼の数）が30未満なら、「点は参考」と必ず添える。
 4. 同じフォルダの `card.png` を開いて見せる。
+   - 通信簿の画像は `scripts/card.py` が作る `card.png` だけを使う。作れなかったときは、そのことと、出力に書かれたコマンドを伝えて終わる。自分で別の画像や表を作らない。
 5. `report.html` と `turns.json` には本人の依頼文が入る。共有しないように伝える。
