@@ -9,7 +9,7 @@ import re
 import sys
 import time
 
-from extra import CHECK, CODE, RUNNER, summarize
+from extra import CHECK, CODE, KEY, RUNNER, harness, mask, summarize
 from paths import CODEX, DAYS, OUT
 
 SINCE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -70,16 +70,16 @@ def read(path):
             elif kind == "response_item" and p.get("type") == "message" and p.get("role") == "user" and not s["brief"]:
                 t = text_of(p.get("content"))
                 if t and not t.startswith(("<", "# AGENTS")):
-                    s["brief"] = t[:600]
+                    s["brief"] = mask(t)[:600]
             elif kind == "event_msg" and p.get("type") == "item_completed":
                 i = p.get("item") or {}
                 t, key = i.get("type"), i.get("id")
                 if t == "UserMessage":
                     said = text_of(i.get("content"))
                     if said and not said.startswith(("<", "# AGENTS")):
-                        s["events"].append(("u", ts, key, said[:600]))
+                        s["events"].append(("u", ts, key, mask(said)[:600], bool(KEY.search(said))))
                 elif t == "AgentMessage":
-                    s["events"].append(("say", ts, key, text_of(i.get("content"))[-400:]))
+                    s["events"].append(("say", ts, key, mask(text_of(i.get("content")))[-400:]))
                 elif t == "CommandExecution":
                     cmd = i.get("command") or [""]
                     s["events"].append(("t", ts, key, "Bash", [], str(cmd[-1])[:2000]))
@@ -107,15 +107,15 @@ def looked(e, names):
 
 
 def setup():
-    """指示書とフックがあるか。中身は読み出さず、有無だけ見る。"""
-    notes = any(os.path.exists(p) for p in (os.path.join(CODEX, "AGENTS.md"), os.path.expanduser("~/AGENTS.md")))
-    hooks = os.path.exists(os.path.join(CODEX, "hooks.json"))
+    home = os.path.expanduser("~")
     try:
-        with open(os.path.join(CODEX, "config.toml")) as f:
-            hooks = hooks or any(line.startswith(("[hooks", "[[hooks")) for line in f)
-    except OSError:
-        pass
-    return {"instructions": notes, "hooks": hooks}
+        with open(os.path.join(CODEX, "hooks.json")) as f:
+            found = json.load(f).get("hooks", {})
+        hooks = sum(len(x.get("hooks", [])) for v in found.values() for x in v)
+    except (OSError, ValueError, AttributeError):
+        hooks = 0
+    return harness([os.path.join(CODEX, "skills"), os.path.join(home, ".agents", "skills")],
+                   [os.path.join(CODEX, "AGENTS.md"), os.path.join(home, "AGENTS.md")], hooks)
 
 
 def main():
@@ -175,7 +175,7 @@ def main():
                 close()
                 cur = {"sid": sid, "ts": e[1], "prompt": e[3], "prev": prev[:160], "calls": 0, "cost": 0.0, "alt": 0.0,
                        "models": collections.Counter(), "tools": collections.Counter(), "files": set(), "answer": "",
-                       "ctx": 0, "first_write": 0, "gap": None, "auto": s["auto"], "sub": 0.0,
+                       "ctx": 0, "first_write": 0, "gap": None, "auto": s["auto"], "sub": 0.0, "key": e[4],
                        "p": {"in": 0, "out": 0, "read": 0, "write": 0, "w1h": 0}}
                 if last:
                     cur["gap"] = (dt.datetime.fromisoformat(e[1].replace("Z", "+00:00")) - dt.datetime.fromisoformat(last.replace("Z", "+00:00"))).total_seconds() / 60
@@ -241,7 +241,7 @@ def main():
     print("ファイル", len(files), "依頼", sum(not t["auto"] for t in turns), "自動実行の依頼", sum(t["auto"] for t in turns), "裏のAI", len(agents))
     if unknown:
         print("料金表にないモデル（費用0で計算）:", ", ".join(sorted(m or "不明" for m in unknown)))
-    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, len(skills), len(servers), setup())
+    summarize(edited, checked, peaks, spawned, busy, asks, days, hours, daily, longest, out_tokens, skills, len(servers), setup())
 
 
 if __name__ == "__main__":

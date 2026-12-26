@@ -91,7 +91,8 @@ for t in lab["picked"]:
         carried = (extra * t["calls"] * p[2] + min(t["first_write"], extra) * (p[data["rewrite"]] - p[2])) / 1e6 * sum(x["n"] for x in r) / 2
     pts.append({"q": t["prompt"][:110], "m": name(model), "used": used, "cost": round(total, 3), "main": t["cost"], "ctx": t["ctx"], "w": t["weight"],
                 "over": all(over), "half": sum(over) / 2, "saving": saving if all(over) else 0, "mean_saving": saving * sum(over) / 2,
-                "redo": sum(x["r"] for x in r) / 2, "both_redo": all(x["r"] for x in r), "carried": carried, "why": r[0]["w"]})
+                "redo": sum(x["r"] for x in r) / 2, "new": t["gap"] is None or any(x.get("n") for x in r),
+                "q": sum(x["q"] for x in r) / 2 if all("q" in x for x in r) else None, "both_redo": all(x["r"] for x in r), "carried": carried, "why": r[0]["w"]})
 
 W = sum(p["w"] for p in pts)
 spend = sum(p["w"] * p["cost"] for p in pts)
@@ -148,7 +149,7 @@ if rate is not None:
              "fact": f"コードを直した{ex['edited_turns']}回のうち{ex['checked_turns']}回、直した後に動かして確かめた。",
              "rule": f"確かめた割合 {rate:.0%}（20%で0点、90%で100点）",
              "todo": "直したら、テストか画面で確かめてから完了にする。"})
-# 5つの項目にまとめる: どれだけ使う・何を選ぶ・何をそろえる・どう頼む・どう確かめる
+# 5つの項目: どれだけ使う・何を選ぶ・何をそろえる・どう伝える・どこまで任せる。満点の線はどれも仮置き
 def grade_of(score):
     return next(g for line, g in GRADES if score >= line)
 
@@ -157,48 +158,65 @@ def axis(title, score, fact, rule, todo, **more):
     return dict(title=title, score=score, grade=grade_of(score), fact=fact, rule=rule, todo=todo, **more)
 
 
-FIVE = ("使いこみ", "モデル選び", "道具づかい", "頼み方", "確かめる力")
+def upto(value, full):
+    return 100 * min(1, value / full)
+
+
 part = {a["title"]: a for a in axes}
-# 使いこみ: 満点の線は仮置き
+FIVE = ("使いこみ", "モデル選び", "しくみづくり", "頼み方", "任せ方")
 FULL_DAYS, FULL_ASKS, HEADROOM = 20, 300, 30
-usage = round(50 * (min(1, ex["active_days"] / FULL_DAYS) + min(1, len(turns) / FULL_ASKS)))
-# 道具づかい: 裏のAI、スキル、外の道具、指示書とフックの4つを同じ重さで見る。線は仮置き
-FULL_SKILLS, FULL_SERVERS = 5, 3
-tools = [part["任せ方"]["score"], round(100 * min(1, ex["skills"] / FULL_SKILLS)), round(100 * min(1, ex["servers"] / FULL_SERVERS)),
-         50 * ex["instructions"] + 50 * ex["hooks"]]
-# 頼み方: 言い直しの少なさと、会話の仕切り直し
-ask = [part[k] for k in ("一発で通る", "会話の仕切り直し") if k in part]
+usage = round((upto(ex["active_days"], FULL_DAYS) + upto(len(turns), FULL_ASKS)) / 2)
 final = [axis("使いこみ", usage, f"{ex['active_days']}日使い、{len(turns):,}件を依頼した。",
               f"使った日 {FULL_DAYS}日と依頼 {FULL_ASKS}件で100点（半分ずつ）。総合点は、この点+{HEADROOM}点まで。", "いろいろな仕事で使ってみる。")]
 if "モデル選び" in part:
     final.append(part["モデル選び"])
-final.append(axis("道具づかい", round(sum(tools) / len(tools)),
-                  f"{part['任せ方']['fact']} スキル{ex['skills']}種類、外の道具{ex['servers']}種類を使った。指示書は{'あり' if ex['instructions'] else 'なし'}、フックは{'あり' if ex['hooks'] else 'なし'}。",
-                  f"裏のAI {tools[0]}点・スキル {tools[1]}点（{FULL_SKILLS}種類で満点）・外の道具 {tools[2]}点（{FULL_SERVERS}種類で満点）・指示書とフック {tools[3]}点の平均。",
-                  "よくやる作業は、指示書やスキルにしておく。"))
-final.append(axis("頼み方", round(sum(a["score"] for a in ask) / len(ask)), " ".join(a["fact"] for a in ask),
-                  "・".join(f"{a['title']} {a['score']}点" for a in ask) + " の平均。", min(ask, key=lambda a: a["score"])["todo"],
-                  low=min(ask, key=lambda a: a["score"])["title"]))
-if "確かめる力" in part:
-    final.append(part["確かめる力"])
+
+used, installed = ex["skills_used"], ex["skills_installed"]
+parts = {"スキル": (upto(used, 5) + upto(used / installed, .8)) / 2 if installed else 0,
+         "フック": upto(ex["hooks"], 3),
+         "指示書": 40 + 30 * (ex["notes_lines"] <= 200) + 30 * ex["notes_fresh"] if ex["notes_lines"] else 0,
+         "外の道具": upto(ex["servers"], 3)}
+low = min(parts, key=parts.get)
+final.append(axis("しくみづくり", round(sum(parts.values()) / len(parts)),
+                  f"自分のスキル{installed}個のうち{used}個を使った。フック{ex['hooks']}個、指示書{ex['notes_lines']}行、外の道具{ex['servers']}種類。",
+                  "・".join(f"{k} {v:.0f}点" for k, v in parts.items()) + " の平均。",
+                  {"スキル": "使っていないスキルを整理する。", "フック": "守らせたい決まりは、フックにする。",
+                   "指示書": "指示書を200行までに整えて、手を入れる。", "外の道具": "よく使うサービスをつないでみる。"}[low], low=low))
+
+fresh_asks = [p for p in pts if p["new"] and p["q"] is not None]
+if fresh_asks:
+    clear = sum(p["w"] for p in fresh_asks if p["q"] >= 2) / sum(p["w"] for p in fresh_asks)
+    final.append(axis("頼み方", round(upto(clear, .8)),
+                      f"会話の最初や話が変わったときの依頼のうち{clear:.0%}に、「何を」「どうなったら完成」「理由や条件」が2つ以上あった。",
+                      f"2つ以上そろった割合 {clear:.0%}（80%で100点）。判定役が依頼文を読んで数える。", "何を、どうなったら完成かを書く。"))
+
+long_share = sum(t["calls"] >= 10 for t in turns) / len(turns)
+back = sum(v for k, v in work.items() if k.startswith("agent|")) / (sum(work.values()) or 1)
+final.append(axis("任せ方", round((upto(long_share, .3) + upto(back, .4)) / 2),
+                  f"依頼の{long_share:.0%}でAIが10回以上続けて作業し、全部の作業の{back:.0%}を裏のAIがやった。",
+                  f"長い作業の割合（30%で100点）と裏のAIの割合（40%で100点）の平均。", "調べ物と直しを、まとめて任せる。"))
 axes = final
-total = min(round(sum(a["score"] for a in axes) / len(axes)), usage + HEADROOM)
+keys = sum(bool(t.get("key")) for t in turns)
+scored = [a["score"] for a in axes]
+total = min(round(sum(scored) / len(scored)), usage + HEADROOM)
 grade = next(g for line, g in GRADES if total >= line)
 nxt = next(((line, g) for line, g in reversed(GRADES) if line > total), None)
 
 page = {"total": total, "grade": grade, "axes": axes, "best": min(axes, key=lambda a: a["score"])["title"],
         "next": f"あと{nxt[0] - total}点で{nxt[1]}" if nxt else "最高の評価",
         "since": data["since"], "turns": len(turns), "judged": len(pts), "spend": sum(data["total"].values()),
-        "heavy": HEAVY, "points": pts, "agents": ag, "cold": sorted(cold, key=lambda c: -c["v"])[:8],
+        "heavy": HEAVY, "keys": keys, "points": pts, "agents": ag, "cold": sorted(cold, key=lambda c: -c["v"])[:8],
         "models": sorted(([name(m), v] for m, v in data["total"].items() if v > 0), key=lambda x: -x[1])}
 html = open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
 html = html.replace("Sonnet級", W_["mid"] + "級")
 if SOURCE == "codex":
     html = html.replace("Opus 5.6 と Sonnet 5.6", "gpt-6.2-astra と gpt-6.2-sol")
+if keys:
+    html = html.replace("<body>", f'<body><p style="padding:12px 16px;border:2px solid #d5372b">鍵らしい文字列を含む依頼が{keys}件ありました。該当する鍵は作り直してください。</p>', 1)
 with open(os.path.join(OUT, "report.html"), "w", encoding="utf-8") as f:
     f.write(html.replace("/*DATA*/null", json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
 with open(os.path.join(OUT, "score.json"), "w") as f:
-    json.dump({"tool": TOOL, "asks": len(turns), "total": total, "grade": grade, "since": data["since"], "extra": ex,
+    json.dump({"tool": TOOL, "keys": keys, "asks": len(turns), "total": total, "grade": grade, "since": data["since"], "extra": ex,
                "axes": [{k: a[k] for k in ("title", "score", "grade", "low") if k in a} for a in
                         [next((a for a in axes if a["title"] == t), {"title": t, "score": None, "grade": "-"}) for t in FIVE]]}, f, ensure_ascii=False)
 print("総合", grade, total, [(a["title"], a["grade"], a["score"], a["rule"]) for a in axes])

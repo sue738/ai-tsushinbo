@@ -8,6 +8,7 @@ import os
 import time
 from multiprocessing import Pool
 
+from extra import KEY, mask
 from paths import DAYS, OUT, ROOT
 
 SINCE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M")
@@ -62,13 +63,13 @@ def read(path):
                     ev.append(("a", ts, {
                         "id": m.get("id"), "model": m.get("model"), "u": m["usage"],
                         "tools": [(b.get("id"), b["name"], (b.get("input") or {}).get("file_path")) for b in blocks if b.get("type") == "tool_use"],
-                        "text": "".join(b.get("text", "") for b in blocks if b.get("type") == "text")[-400:],
+                        "text": mask("".join(b.get("text", "") for b in blocks if b.get("type") == "text"))[-400:],
                         "auto": o.get("entrypoint") == "sdk-cli"}))
                 elif o.get("type") == "user" and not (o.get("isMeta") or o.get("isCompactSummary") or (o.get("isSidechain") and "/subagents/" not in path)):
                     t = c if isinstance(c, str) else "".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
                     t = t.strip()
                     if t and not t.startswith(SKIP):
-                        ev.append(("u", ts, {"text": t[:600], "uuid": o.get("uuid")}))
+                        ev.append(("u", ts, {"text": mask(t)[:600], "uuid": o.get("uuid"), "key": bool(KEY.search(t))}))
     except OSError:
         pass
     return path, ev
@@ -112,7 +113,7 @@ def main():
             if kind == "u":
                 cur = {"sid": sid, "ts": ts, "prompt": d["text"], "prev": prev_prompt[:160], "calls": 0, "cost": 0.0,
                        "models": collections.Counter(), "tools": collections.Counter(), "files": set(), "answer": "",
-                       "ctx": 0, "first_write": 0, "gap": None, "auto": False, "sub": 0.0,
+                       "ctx": 0, "first_write": 0, "gap": None, "auto": False, "sub": 0.0, "key": d["key"],
                        "p": {"in": 0, "out": 0, "read": 0, "write": 0, "w1h": 0}}
                 if last_ts:
                     cur["gap"] = (stamp(ts) - stamp(last_ts)) / 60

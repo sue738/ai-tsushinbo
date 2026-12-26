@@ -16,12 +16,12 @@ axes = d["axes"]
 
 PAPER, INK, SUB, RULE, HEAD, RED = "#fffdf6", "#23262b", "#6d6f73", "#4a5a50", "#e9f0e6", "#d5372b"
 FONT = '"YuKyokasho Yoko","YuKyokasho","Klee","UD Digi Kyokasho N-R","Klee One",serif'
-ABOUT = {"使いこみ": "たくさん、こつこつ使う", "モデル選び": "仕事に合うAIを選ぶ", "道具づかい": "指示書・スキル・裏のAIを使う",
-         "頼み方": "言い直しなく伝え、区切りで仕切り直す", "確かめる力": "直したら動かして確かめる"}
-PRAISE = {"モデル選び": "AIの選び方", "道具づかい": "道具の使い方", "頼み方": "頼み方", "確かめる力": "確かめ方"}
-NEXT = {"モデル選び": "次は、軽い仕事を軽いAIに頼んでみましょう。", "道具づかい": "次は、よくやる作業をスキルにしてみましょう。",
-        "一発で通る": "次は、完成の形を先に伝えてみましょう。", "会話の仕切り直し": "次は、区切りで新しい会話を始めてみましょう。",
-        "確かめる力": "次は、動かして確かめるところまで頼みましょう。"}
+ABOUT = {"使いこみ": "たくさん、こつこつ使う", "モデル選び": "仕事に合うAIを選ぶ", "しくみづくり": "スキルや指示書を作って活かす",
+         "頼み方": "何を、どこまでかをはっきり伝える", "任せ方": "まとまった仕事を任せる"}
+PRAISE = {"モデル選び": "AIの選び方", "しくみづくり": "仕組みの作り方", "頼み方": "頼み方", "任せ方": "任せ方"}
+NEXT = {"モデル選び": "次は、軽い仕事を軽いAIに頼んでみましょう。", "しくみづくり": "次は、よくやる作業をスキルにしてみましょう。",
+        "スキル": "次は、使っていないスキルを整理してみましょう。", "頼み方": "次は、どうなったら完成かも伝えてみましょう。",
+        "任せ方": "次は、もう少しまとめて任せてみましょう。"}
 STAMP = {"S": ["たいへん", "よく", "できました"], "A": ["よく", "できました"], "B": ["がんばり", "ました"], "C": ["これから", "たのしみ"]}
 
 # 強いところを呼び名に、これから伸びるところは持ち味として前半にする。けなす言葉は使わない
@@ -30,13 +30,13 @@ scored = [a for a in axes if a["score"] is not None]  # 材料がない項目は
 skills = [a for a in scored if a["title"] != "使いこみ"]  # タイプ名と所見は、使い方の項目で決める
 order = sorted(skills, key=lambda a: -a["score"])
 strong, weak = order[0]["title"], order[-1]["title"]
-NOUN = "現場監督" if by["道具づかい"]["grade"] == by.get("確かめる力", {}).get("grade") == "S" else {
-    "道具づかい": "指揮官", "確かめる力": "名探偵", "モデル選び": "目利き", "頼み方": "伝え上手"}[strong]
-ADJ = {"道具づかい": "職人肌の", "モデル選び": "いつも本気の", "頼み方": "とことん語る", "確かめる力": "ノリのいい"}[weak]
+NOUN = "現場監督" if by["しくみづくり"]["grade"] == by["任せ方"]["grade"] == "S" else {
+    "しくみづくり": "発明家", "任せ方": "指揮官", "モデル選び": "目利き", "頼み方": "伝え上手"}[strong]
+ADJ = {"しくみづくり": "シンプル派の", "モデル選び": "いつも本気の", "頼み方": "ひらめき型の", "任せ方": "職人肌の"}[weak]
 TYPE = ADJ + NOUN
 FEW = 30  # 依頼がこれより少ないと点は参考
 good = [a["title"] for a in order[:2] if a["score"] >= 70]
-comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT[by[weak].get("low", weak)]]
+comment = [f"{'と'.join(PRAISE[g] for g in good)}がとても上手です。" if good else f"{PRAISE[strong]}に取り組めています。", NEXT.get(by[weak].get("low"), NEXT[weak])]
 if d["total"] < round(sum(a["score"] for a in scored) / len(scored)):  # 使いこみが少なくて総合点を抑えたとき
     comment[1] = "もっと使うと、点が伸びていきます。"
 if all(a["grade"] == "S" for a in scored):
@@ -116,13 +116,16 @@ ry = sy + 170
 o.append(box(72, ry, 936, 96, sw=3))
 records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
            ("いちばん長い作業", ex["longest_run"], "回"), ("夜ふかし", round(ex["night_share"] * 100), "%")]
+if not d["keys"]:  # 見つかったときは画像に出さず、手元の詳細画面だけで知らせる
+    records.append(("鍵の貼り付け", 0, "件"))
+w = 936 / len(records)
 o.append(box(72, ry, 936, 36, HEAD))
 for i, (label, value, unit) in enumerate(records):
-    cx = 72 + 234 * i + 117
+    cx = 72 + w * i + w / 2
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
     o.append(text(cx, ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38, weight=700, anchor="middle"))
     if i:
-        o.append(line(72 + 234 * i, ry, 72 + 234 * i, ry + 96))
+        o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
 
 html = (f'<!doctype html><meta charset="utf-8"><style>html,body{{margin:0;background:{PAPER}}}svg{{display:block;font-family:{FONT}}}</style>'
         f'<svg width="1080" height="1080" viewBox="0 0 1080 1080">{"".join(o)}</svg>')

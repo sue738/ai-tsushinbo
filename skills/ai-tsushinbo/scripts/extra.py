@@ -17,6 +17,17 @@ CODE = re.compile(r"\.(py|js|mjs|ts|tsx|jsx|go|rb|sh|html|css|swift|rs|java|kt|c
 CHECK = re.compile(r"\b(pytest|vitest|jest|rspec|tsc|eslint|ruff|py_compile|unittest)\b|\b(go|cargo) (test|vet|build|check|run)\b|\b(npm|pnpm|yarn|bun) (run |run-script )?(test|build|lint|typecheck|check)\b|\bbun test\b|node --test|bash -n |\bmake (test|check)\b|verify\.sh|(python3?|node|bash|ruby) [^ |;&]*test[^ |;&]*\.|--headless|--screenshot")
 RUNNER = r"(?:\b(?:python3?|node|bash|sh|ruby|bun|deno)\b[^|;&\n]*|\./[^ ]*)"
 EDITS = {"Edit", "Write", "NotebookEdit"}
+# 鍵の形をした文字列。依頼に貼られた件数だけを数え、中身はどこにも出さない
+KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}"
+                 r"|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+
+
+def mask(text):
+    """鍵は伏せ字にしてから保存し、判定役にも渡さない。切り詰める前に呼ぶ。"""
+    return KEY.sub("[鍵]", text)
+
+
+SLASH = re.compile(r"<command-name>/([\w:.-]+)</command-name>")
 LOOKS = re.compile(r"screenshot|snapshot|mcp__claude-in-chrome__computer|browser_take|screen_capture")
 
 
@@ -46,6 +57,7 @@ def read(path):
                         out.append(("a", ts, m.get("id"), ctx, u.get("output_tokens", 0) or 0, o.get("entrypoint") == "sdk-cli"))
                 elif not (o.get("isMeta") or o.get("isCompactSummary") or o.get("isSidechain")):
                     t = c if isinstance(c, str) else "".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
+                    out.extend(("s", ts, f"{o.get('uuid')}/{n}", n) for n in SLASH.findall(t))
                     if t.strip() and not t.strip().startswith(("<", "Caveat", "This session", "Base directory", "Stop hook", "Another Claude", "[Request interrupted")):
                         out.append(("u", ts, o.get("uuid")))
     except OSError:
@@ -97,6 +109,8 @@ def main():
                 days.add(local.date())
                 daily[local.date().isoformat()] += 1
                 hours[local.hour] += 1
+            elif e[0] == "s":
+                skills.add(e[3])
             elif e[0] == "t":
                 if not sub:
                     turn.append(e)
@@ -114,19 +128,29 @@ def main():
         if sub:
             for m in {e[1][:16] for e in ev}:
                 busy[m] += 1
-    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), len(skills), len(servers), setup())
+    summarize(edited, checked, peak.values(), agents, busy, asks, days, hours, daily, longest, sum(out_tok.values()), skills, len(servers), setup())
+
+
+def harness(skill_dirs, notes_files, hooks):
+    """自分で置いたスキル、指示書、フックの数。指示書は行数と更新日だけを見る。"""
+    installed = {os.path.basename(os.path.dirname(f)) for d in skill_dirs for f in glob.glob(os.path.join(d, "*", "SKILL.md"))}
+    notes = {os.path.realpath(f) for f in notes_files if os.path.isfile(f) and os.path.getsize(f)}
+    lines = 0
+    for f in notes:
+        with open(f, errors="ignore") as h:
+            lines += sum(1 for _ in h)
+    return {"installed": installed, "hooks": hooks, "notes_lines": lines,
+            "notes_fresh": any(os.path.getmtime(f) > time.time() - DAYS * 86400 for f in notes)}
 
 
 def setup():
-    """指示書とフックがあるか。中身は読み出さず、有無だけ見る。"""
     home = os.path.expanduser("~")
-    notes = any(os.path.exists(os.path.join(d, n)) for d, n in ((CLAUDE, "CLAUDE.md"), (home, "CLAUDE.md"), (home, "AGENTS.md")))
     try:
         with open(os.path.join(CLAUDE, "settings.json")) as f:
-            hooks = bool(json.load(f).get("hooks"))
-    except (OSError, ValueError):
-        hooks = False
-    return {"instructions": notes, "hooks": hooks}
+            hooks = sum(len(x.get("hooks", [])) for v in json.load(f).get("hooks", {}).values() for x in v)
+    except (OSError, ValueError, AttributeError):
+        hooks = 0
+    return harness([os.path.join(CLAUDE, "skills")], [os.path.join(CLAUDE, "CLAUDE.md"), os.path.join(home, "CLAUDE.md"), os.path.join(home, "AGENTS.md")], hooks)
 
 
 def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, longest, out_tokens, skills, servers, ready):
@@ -142,7 +166,9 @@ def summarize(edited, checked, peaks, agents, busy, asks, days, hours, daily, lo
               "median_peak": ctx[len(ctx) // 2] if ctx else 0, "agents": agents, "max_parallel": top, "asks": asks,
               "active_days": len(days), "streak": best, "peak_hour": hours.most_common(1)[0][0] if hours else None,
               "night_share": sum(v for h, v in hours.items() if h >= 22 or h < 5) / max(1, sum(hours.values())),
-              "longest_run": longest, "out_tokens": out_tokens, "skills": skills, "servers": servers, **ready, "daily": sorted(daily.items())}
+              "longest_run": longest, "out_tokens": out_tokens, "servers": servers, "skills_installed": len(ready["installed"]),
+              "skills_used": len(ready["installed"] & {n.split(":")[-1] for n in skills}),
+              "hooks": ready["hooks"], "notes_lines": ready["notes_lines"], "notes_fresh": ready["notes_fresh"], "daily": sorted(daily.items())}
     with open(os.path.join(OUT, "extra.json"), "w") as f:
         json.dump(result, f)
     print(result)
