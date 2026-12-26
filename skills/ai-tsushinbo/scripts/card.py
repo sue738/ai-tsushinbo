@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-from paths import OUT
+from paths import DAYS, OUT
 
 CHROME = next((p for p in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                            shutil.which("google-chrome"), shutil.which("chromium")) if p and os.path.exists(p)), None)
@@ -115,15 +115,17 @@ o += [box(72, sy, 936, 154, sw=3), box(72, sy, 96, 154, HEAD), text(120, sy + 68
 ry = sy + 170
 o.append(box(72, ry, 936, 96, sw=3))
 records = [("出席日数", ex["active_days"], "日"), ("同時に働いたAI", ex["max_parallel"], "体"),
-           ("いちばん長い作業", ex["longest_run"], "回"), ("夜ふかし", round(ex["night_share"] * 100), "%")]
-if not d["keys"]:  # 見つかったときは画像に出さず、手元の詳細画面だけで知らせる
-    records.append(("鍵の貼り付け", 0, "件"))
+           ("いちばん長い作業", ex["longest_run"], "回")]
 w = 936 / len(records)
 o.append(box(72, ry, 936, 36, HEAD))
 for i, (label, value, unit) in enumerate(records):
     cx = 72 + w * i + w / 2
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
-    o.append(text(cx, ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38, weight=700, anchor="middle"))
+    full = i == 0 and value >= DAYS  # 期間の毎日使った
+    o.append(text(cx - (50 if full else 0), ry + 80, f'{value}<tspan font-size="22" dx="4">{unit}</tspan>', 38, weight=700, anchor="middle"))
+    if full:
+        o.append(f'<g transform="rotate(-6 {cx + 66} {ry + 66})"><rect x="{cx + 14}" y="{ry + 46}" width="104" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
+                 + text(cx + 66, ry + 74, "皆勤賞", 25, RED, 700, "middle") + "</g>")
     if i:
         o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
 
