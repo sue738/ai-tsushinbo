@@ -131,11 +131,11 @@ for i, (label, value, unit) in enumerate(records):
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
     badge = "皆勤賞" if i == 0 and value >= DAYS else "100人達成" if i == 1 and value >= 100 else ""  # 期間の毎日使った / 友だち100人
     shown = f"{value:,}" if isinstance(value, int) else value
-    o.append(text(cx - (62 if badge else 0), ry + 80, f'{shown}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
+    o.append(text(cx - (72 if badge else 0), ry + 80, f'{shown}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
     if badge:
-        bx = cx + 66
-        o.append(f'<g transform="rotate(-6 {bx} {ry + 66})"><rect x="{bx - 62}" y="{ry + 46}" width="124" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
-                 + text(bx, ry + 74, badge, 23, RED, 700, "middle") + "</g>")
+        bx = cx + 80
+        o.append(f'<g transform="rotate(-6 {bx} {ry + 66})"><rect x="{bx - 58}" y="{ry + 46}" width="116" height="40" rx="8" fill="none" stroke="{RED}" stroke-width="4"/>'
+                 + text(bx, ry + 74, badge, 21, RED, 700, "middle") + "</g>")
     if i:
         o.append(line(72 + w * i, ry, 72 + w * i, ry + 96))
 
