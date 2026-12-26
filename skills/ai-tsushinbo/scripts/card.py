@@ -125,7 +125,7 @@ o.append(box(72, ry, 936, 36, HEAD))
 for i, (label, value, unit) in enumerate(records):
     cx = 72 + w * i + w / 2
     o.append(text(cx, ry + 26, label, 21, weight=700, anchor="middle"))
-    badge = "皆勤賞" if i == 0 and value >= DAYS else "100人達成" if i == 1 and value >= 100 else ""  # 期間の毎日使った / 友だち100人
+    badge = "皆勤賞" if i == 0 and ex["streak"] >= DAYS else "100人達成" if i == 1 and value >= 100 else ""  # 直近30日を続けて使った / 友だち100人
     shown = f"{value:,}" if isinstance(value, int) else value
     o.append(text(cx - (72 if badge else 0), ry + 80, f'{shown}<tspan font-size="22" dx="4">{unit}</tspan>', 38 if unit else 34, weight=700, anchor="middle"))
     if badge:

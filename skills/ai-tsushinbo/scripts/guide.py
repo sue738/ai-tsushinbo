@@ -26,7 +26,7 @@ def sections(d, kind, duty, few):
         items.append({"title": title, "score": by.get(title), "what": what, "comment": comment, "tip": tip, "words": words})
 
     days = ex["active_days"]
-    praise = "毎日よく取り組みました。" if days >= DAYS else "よく使えています。" if good["使いこみ"] else "まずは毎日ひとつ、頼んでみましょう。"
+    praise = "毎日よく取り組みました。" if ex["streak"] >= DAYS else "よく使えています。" if good["使いこみ"] else "まずは毎日ひとつ、頼んでみましょう。"
     item("使いこみ", "どれだけ使ったか。20日使って300件お願いすると満点です。",
          f"{days}日使い、{d['asks']:,}件お願いしました。{praise}",
          "使う回数が増えると、任せられる仕事と苦手な仕事が分かってきます。")
@@ -65,7 +65,7 @@ def sections(d, kind, duty, few):
     mine = "、".join(f"{name}は{DUTIES[name]}" for name in names if name in DUTIES)
     others = "、".join(name for name in DUTIES if name not in names)
     tail = [("タイプ", kind, "記録が増えると、呼び名が決まります。" if few else "点の高い項目と、これから伸びる項目の組み合わせで決まる呼び名です。"),
-            ("出席日数", f"{days}日", f"AIを使った日の数です。{DAYS}日以上使うと皆勤賞です。"),
+            ("出席日数", f"{days}日", f"AIを使った日の数です。直近{DAYS}日を毎日続けて使うと皆勤賞です。"),
             ("できた友だち", f"{ex['agents']:,}人", "裏で呼んだAI（サブエージェント）の数です。100人以上で「100人達成」です。"),
             ("係", duty, "AIにしてもらった仕事で多いものです。" + (f"{mine}の係です。ほかに{others}があります。" if mine else ""))]
 
