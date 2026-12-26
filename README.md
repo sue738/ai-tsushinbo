@@ -1,4 +1,4 @@
-# cc-tsushinbo（Claude Code 通信簿）
+# cc通信簿（cc-tsushinbo）
 
 Claude Code の直近30日の会話記録を手元で読み、使い方を採点して、共有用の正方形の画像を作ります。
 Score your Claude Code habits from local transcripts and get a shareable card (UI is Japanese).
@@ -10,7 +10,7 @@ Claude Code から:
     /plugin marketplace add <owner>/cc-tsushinbo
     /plugin install cc-tsushinbo@cc-tsushinbo
 
-そのあと「通信簿を作って」と言います。
+そのあと「cc通信簿を作って」と言います。
 
 コマンドラインから:
 
