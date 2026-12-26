@@ -13,5 +13,5 @@ description: Claude Code の使い方を手元の会話記録から採点し、�
        python3 "<このスキルのフォルダ>/scripts/run.py" [--no-judge]
 
 3. `~/.cc-tsushinbo/score.json` を読み、点と強み・伸びしろを短く伝える。
-4. `~/.cc-tsushinbo/card-a.png` と `card-b.png` を開いて見せる。
+4. `~/.cc-tsushinbo/card.png` を開いて見せる。
 5. `report.html` と `turns.json` には本人の依頼文が入る。共有しないように伝える。

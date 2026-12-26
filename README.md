@@ -1,6 +1,6 @@
 # cc通信簿（cc-tsushinbo）
 
-Claude Code の直近30日の会話記録を手元で読み、使い方を採点して、共有用の正方形の画像を作ります。
+Claude Code の直近30日の会話記録を手元で読み、使い方を採点して、共有用の正方形の成績表を作ります。
 Score your Claude Code habits from local transcripts and get a shareable card (UI is Japanese).
 
 ## 使い方
@@ -40,7 +40,7 @@ Claude Code から:
 - 送る: `--no-judge` を付けると何も送りません。付けないと、抜き出した依頼の冒頭と返答の締め（各300字まで）などを、あなたの `claude -p` で Anthropic に送ります。依頼が多い人で最大360件ほどで、利用枠を使います（API料金換算で数ドル）。
 
 `report.html` `turns.json` `labels*.json` には依頼文が入ります。共有しないでください。
-画像（`card-a.png` `card-b.png`）には依頼文、プロジェクト名、金額は入りません。利用の量や時間帯の数字は入ります。
+画像（`card.png`）には依頼文、プロジェクト名、金額は入りません。利用の量や時間帯の数字は入ります。
 
 ## 限界
 
